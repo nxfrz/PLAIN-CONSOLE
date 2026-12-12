@@ -23,12 +23,14 @@
     <!-- ---------------------------------------------------------- Bibliothèque -->
     <section class="view" id="view-library" data-view="library" hidden>
       <h1 class="view-title">Bibliothèque</h1>
+      <p id="ninogames-library-status" class="hint" aria-live="polite" hidden></p>
       <div id="games" class="grid" role="list"></div>
       <p id="library-empty" class="empty" hidden>
         Aucun jeu. Utilisez « Ajouter un jeu » ou l'onglet Catalogue.
       </p>
       <div class="actions">
         <button class="btn" data-focusable data-action="add-game">Ajouter un jeu</button>
+        <button class="btn btn-ghost" data-focusable data-action="library-refresh">Actualiser</button>
         <button class="btn btn-ghost" data-focusable data-action="open-catalog">Catalogue</button>
       </div>
     </section>
@@ -75,6 +77,13 @@
           <span>Dépôt NinoGames (suivi de version)</span>
           <input data-focusable data-setting="ninogamesRepo" type="text" />
         </label>
+        <div class="field">
+          <label for="ninogames-library-path">Bibliothèque NinoGames (sudata.json)</label>
+          <div class="input-row">
+            <input id="ninogames-library-path" data-focusable data-setting="ninogamesLibraryPath" type="text" placeholder="Par défaut : %APPDATA%\NinoGames\sudata.json" />
+            <button class="btn btn-ghost" data-focusable data-action="pick-ninogames-library">Parcourir…</button>
+          </div>
+        </div>
         <label class="field">
           <span>Dossier des jeux</span>
           <input data-focusable data-setting="gamesDir" type="text" />

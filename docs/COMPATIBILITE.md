@@ -36,25 +36,24 @@ sont donc pas pris en charge. Les anti-triches, DRM, codecs et exigences GPU
 resteraient aussi des limites même si une couche de compatibilité était
 ajoutée plus tard.
 
-## Catalogue NinoGames
+## Intégration NinoGames
 
-Le dépôt `nino-exe/ninogames` contient un lanceur Windows et un fichier de
-version, pas une bibliothèque de jeux Linux prête à intégrer. Son mécanisme
-pointe vers des sources tierces dont Plain OS ne vérifie pas les licences ni
-la provenance. Plain OS ne scrape pas ces sources et ne télécharge pas les jeux
-via NinoGames.
+Le dépôt `nino-exe/ninogames` contient un lanceur Windows, pas les fichiers de
+jeux ni un manifeste à distribuer. Son lanceur parcourt des sources tierces ;
+Plain OS ne les scrape pas et ne télécharge pas leurs jeux.
 
-L'intégration actuelle se limite à :
+L'intégration actuelle :
 
-- lire `version.json` et afficher le numéro de version/notes (réseau réel dans
-  l'image live à valider) ;
-- ouvrir la page de release associée. Le téléchargement de l'archive est
-  laissé à l'utilisateur et Plain OS ne l'installe pas.
+- sous Windows, lit en lecture seule les jeux installés dans
+  `%APPDATA%\NinoGames\sudata.json` et peut lancer leurs `.exe` existants ; un
+  autre fichier de données peut être choisi dans les paramètres ;
+- lit `version.json` et ouvre la page de release du **lanceur** NinoGames ;
+- ne télécharge ni ne met à jour les jeux et n'installe pas automatiquement le
+  lanceur NinoGames.
 
-La version Windows de Plain OS peut exécuter des `.exe` choisis localement,
-mais elle ne bundle pas le lanceur NinoGames, ses ressources ou ses jeux.
-Aucune compatibilité avec les jeux Windows n'est revendiquée pour l'ISO.
-Voir [l'intégration NinoGames](../integrations/ninogames/README.md).
+Plain OS n'embarque pas le lanceur, ses ressources ou des jeux NinoGames.
+L'ISO Linux ne lance pas les `.exe` Windows. Voir
+[l'intégration NinoGames](../integrations/ninogames/README.md).
 
 ## Persistance USB
 

@@ -15,8 +15,8 @@ l'interface et l'icône Windows.
 
 ## Télécharger la version Windows `.exe`
 
-La mise à jour v0.1.2 en préparation ouvre directement l'onglet **Catalogue**,
-sans écran de démarrage. Les exécutables de la version publiée sont disponibles
+La version publiée v0.1.2 ouvre directement l'onglet **Catalogue**, sans écran
+de démarrage. Les exécutables sont disponibles
 dans les [releases GitHub](https://github.com/nxfrz/PLAIN-CONSOLE/releases/latest).
 
 Le workflow GitHub **Windows executables** construit un installateur et une
@@ -48,7 +48,7 @@ peut avertir qu'il provient d'un éditeur inconnu.
 | Navigation clavier | ⚠️ code écrit | Flèches, Entrée, Retour, F11 ; pas de test de bout en bout |
 | Navigation manette | ⚠️ expérimental | Mapping unitaire uniquement ; aucun test matériel |
 | Mises à jour Plain OS | ⚠️ partiel | Vérification et téléchargement ; aucune installation automatique |
-| Suivi NinoGames | ⚠️ lecture seule | Version/notes seulement ; aucun jeu ni mise à jour NinoGames intégré |
+| Intégration NinoGames | ⚠️ Windows seulement | Affiche/lance les jeux déjà installés ; suivi de version du lanceur, sans téléchargement des jeux |
 | Image `Plain.iso` | 📦 scripts fournis | Non construite dans cet environnement |
 | Persistance USB | ❌ non prise en charge | Les données du live sont perdues au redémarrage |
 | Jeux Windows dans l'ISO Debian | ❌ non pris en charge | Wine/Proton absent |
@@ -58,11 +58,11 @@ remplacent pas les essais sur une vraie machine.
 
 ### NinoGames
 
-Plain OS peut lire le `version.json` de NinoGames et afficher sa version et ses
-notes. Il n'intègre pas ses jeux ni son mécanisme de téléchargement. NinoGames
-est conçu pour Windows ; Plain OS ne le lance pas depuis l'ISO Linux. La
-version Windows de Plain OS peut lancer des fichiers `.exe` que vous ajoutez,
-mais ne télécharge ni ne bundle NinoGames. Voir
+Plain OS affiche la version et les notes du lanceur NinoGames, puis ouvre sa
+page de release. Sur Windows, il peut aussi lire les jeux **déjà installés**
+dans la bibliothèque locale NinoGames et lancer leurs `.exe`. Il ne télécharge
+ni ne met à jour les jeux, n'embarque pas NinoGames, et l'ISO Linux ne lance pas
+les exécutables Windows. Voir
 [integrations/ninogames/README.md](integrations/ninogames/README.md).
 
 ---
@@ -73,12 +73,13 @@ mais ne télécharge ni ne bundle NinoGames. Voir
 cd plain-os
 npm ci
 npm start
-npm test            # 43 tests unitaires
+npm test            # 48 tests unitaires
 npm run dist:win     # à lancer sous Windows : produit release/*.exe
 ```
 
 La suite actuelle couvre le store, le lancement simulé, le catalogue, les
-transferts, les mises à jour, le mapping manette et le suivi NinoGames.
+transferts, les mises à jour, le mapping manette, le suivi de version du lanceur
+et l'import de la bibliothèque locale NinoGames.
 
 ## Documents
 
@@ -86,4 +87,4 @@ transferts, les mises à jour, le mapping manette et le suivi NinoGames.
 - [docs/GUIDE.md](docs/GUIDE.md) — construire/tester l'ISO et la copier sur USB.
 - [docs/COMPATIBILITE.md](docs/COMPATIBILITE.md) — limites par plateforme.
 - [docs/CATALOGUE.md](docs/CATALOGUE.md) — format du manifeste et ajout de jeux.
-- [integrations/ninogames/README.md](integrations/ninogames/README.md) — portée réelle du suivi NinoGames.
+- [integrations/ninogames/README.md](integrations/ninogames/README.md) — portée de l'intégration NinoGames.

@@ -26,6 +26,7 @@ const launcher = require('./lib/launcher');
 const catalog = require('./lib/catalog');
 const updater = require('./lib/updater');
 const ninogames = require('./lib/ninogames');
+const ninogamesLibrary = require('./lib/ninogames-library');
 
 let mainWindow = null;
 let powerBlocker = null;
@@ -208,21 +209,27 @@ ipcMain.handle('app:launch', async (_e, id) => {
 
 ipcMain.handle('app:pickFile', async (_e, opts = {}) => {
   const requested = opts.kind || 'auto';
-  const kind = requested === 'appimage'
-    ? 'appimage'
-    : requested === 'windows' || (requested === 'auto' && process.platform === 'win32')
-      ? 'windows'
-      : 'linux';
-  const filters = kind === 'appimage'
-    ? [{ name: 'AppImage', extensions: ['AppImage', 'appimage'] }, { name: 'Tous', extensions: ['*'] }]
-    : kind === 'windows'
-      ? [{ name: 'Applications Windows', extensions: ['exe'] }, { name: 'Tous', extensions: ['*'] }]
-      : [{ name: 'Exécutables Linux', extensions: ['*'] }];
-  const title = kind === 'appimage'
-    ? 'Choisir un AppImage'
-    : kind === 'windows'
-      ? 'Choisir une application Windows (.exe)'
-      : 'Choisir un programme Linux';
+  const kind = requested === 'json'
+    ? 'json'
+    : requested === 'appimage'
+      ? 'appimage'
+      : requested === 'windows' || (requested === 'auto' && process.platform === 'win32')
+        ? 'windows'
+        : 'linux';
+  const filters = kind === 'json'
+    ? [{ name: 'Fichier JSON', extensions: ['json'] }]
+    : kind === 'appimage'
+      ? [{ name: 'AppImage', extensions: ['AppImage', 'appimage'] }, { name: 'Tous', extensions: ['*'] }]
+      : kind === 'windows'
+        ? [{ name: 'Applications Windows', extensions: ['exe'] }, { name: 'Tous', extensions: ['*'] }]
+        : [{ name: 'Exécutables Linux', extensions: ['*'] }];
+  const title = kind === 'json'
+    ? 'Choisir la bibliothèque NinoGames (sudata.json)'
+    : kind === 'appimage'
+      ? 'Choisir un AppImage'
+      : kind === 'windows'
+        ? 'Choisir une application Windows (.exe)'
+        : 'Choisir un programme Linux';
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile'],
     filters,
@@ -287,6 +294,66 @@ ipcMain.handle('update:download', async (_e, url, destDir, sha256) => {
 ipcMain.handle('ninogames:check', async () => {
   const settings = store.getSettings();
   return ninogames.fetchRepoVersion(settings.ninogamesRepo);
+});
+
+function getNinoGamesLibraryPath() {
+  const configured = store.getSettings().ninogamesLibraryPath;
+  if (typeof configured === 'string' && configured.trim()) {
+    const expanded = configured.trim().replace(/%([^%]+)%/g, (match, name) => process.env[name] || match);
+    return path.resolve(expanded);
+  }
+  return ninogamesLibrary.defaultLibraryPath(app.getPath('appData'));
+}
+
+ipcMain.handle('ninogames:listGames', async () =>
+  ninogamesLibrary.readLibraryFile(getNinoGamesLibraryPath(), { platform: process.platform })
+);
+
+ipcMain.handle('ninogames:launchGame', async (_e, externalId) => {
+  if (process.platform !== 'win32') {
+    throw new Error('Les jeux NinoGames ne peuvent être lancés que dans la version Windows de Plain OS.');
+  }
+  if (typeof externalId !== 'string' || !externalId) throw new Error('Identifiant NinoGames invalide');
+
+  const library = ninogamesLibrary.readLibraryFile(getNinoGamesLibraryPath(), { platform: process.platform });
+  const game = library.games.find((entry) => entry.externalId === externalId);
+  if (!game) throw new Error(library.message || 'Jeu NinoGames introuvable ou non installé');
+
+  try {
+    await fs.promises.access(game.path, fs.constants.R_OK);
+    const { pid, child } = launcher.launch(game, { platform: process.platform });
+    let ended = false;
+    let windowHidden = false;
+    const restoreWindow = () => {
+      if (!windowHidden || !mainWindow || mainWindow.isDestroyed()) return;
+      windowHidden = false;
+      mainWindow.show();
+      mainWindow.focus();
+    };
+    const onExit = () => {
+      ended = true;
+      restoreWindow();
+      send('app:gameEnded', game.id);
+    };
+    const onError = () => {
+      ended = true;
+      restoreWindow();
+    };
+
+    child.once('exit', onExit);
+    child.once('error', onError);
+    await new Promise((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
+    if (!ended && mainWindow && !mainWindow.isDestroyed()) {
+      windowHidden = true;
+      mainWindow.hide();
+    }
+    return { ok: true, pid };
+  } catch (error) {
+    throw new Error(`Impossible de lancer « ${game.title} » : ${error.message}`);
+  }
 });
 
 // ------------------------------------------------------------------ IPC power

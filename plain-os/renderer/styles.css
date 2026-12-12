@@ -313,6 +313,21 @@ input {
   letter-spacing: 0.04rem;
 }
 
+.input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.input-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.input-row .btn {
+  flex: 0 0 auto;
+}
+
 .field input[type="checkbox"] {
   width: 1.6rem;
   height: 1.6rem;

@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
   ninogamesRepo: 'nino-exe/ninogames',
   language: 'fr',
   gamesDir: '~/Games',
+  ninogamesLibraryPath: '',
 };
 
 function defaultData() {

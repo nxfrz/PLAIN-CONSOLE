@@ -27,10 +27,10 @@ les `.exe` comme artefact de workflow. Voir [../docs/WINDOWS.md](../docs/WINDOWS
 
 ## Tests
 
-La suite `node:test` couvre 43 cas : store, lanceur (Linux/AppImage/Windows simulé),
-le catalogue, les transferts vérifiés, l'updater, le mapping manette et le suivi
-NinoGames. Les tests ne remplacent pas les validations sur un PC Windows, une
-VM Debian ou une manette réelle.
+La suite `node:test` couvre 48 cas : store, lanceur (Linux/AppImage/Windows simulé),
+le catalogue, les transferts vérifiés, l'updater, le mapping manette, le suivi
+NinoGames et l'import de sa bibliothèque locale. Les tests ne remplacent pas
+les validations sur un PC Windows, une VM Debian ou une manette réelle.
 
 ## Modules
 
@@ -43,7 +43,8 @@ VM Debian ou une manette réelle.
 | `lib/catalog.js` | Manifeste local/distant, téléchargement vérifié |
 | `lib/updater.js` | Vérification de version et téléchargement d'archive |
 | `lib/transfer.js` | Téléchargements en flux, empreinte SHA-256 et progression |
-| `lib/ninogames.js` | Suivi de version NinoGames + import de manifeste |
+| `lib/ninogames.js` | Suivi de la version du lanceur NinoGames |
+| `lib/ninogames-library.js` | Lecture en lecture seule des jeux installés dans NinoGames sous Windows |
 | `lib/gamepad.js` | Mapping manette (logique pure et tests unitaires) |
 | `renderer/` | Interface HTML/CSS/JS et marque utilisateur |
 
@@ -54,8 +55,10 @@ VM Debian ou une manette réelle.
 - Les téléchargements de catalogue sont vérifiés par SHA-256 quand il est fourni.
 - Les `.exe` ne sont lancés que par le build Windows ; l'ISO Debian ne lance pas
   les applications Windows (Wine/Proton absents).
-- Le catalogue par défaut est vide ; le suivi NinoGames n'installe ni jeux ni
-  mises à jour du launcher.
+- Le catalogue par défaut est vide. Sous Windows, l'intégration NinoGames lit
+  la bibliothèque locale et lance uniquement des `.exe` déjà installés ; elle
+  ne télécharge ni ne met à jour les jeux. Les mises à jour du lanceur sont
+  proposées via sa page de release.
 - Le build Windows est non signé et peut déclencher SmartScreen.
 - Aucun build Windows ou test end-to-end n'a été réalisé dans le sandbox ; la
   CI Windows doit confirmer la création des artefacts avant distribution.

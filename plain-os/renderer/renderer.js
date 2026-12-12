@@ -21,6 +21,7 @@ const state = {
   games: [],
   settings: {},
   settingsReady: false,
+  ninogamesLibraryMessage: '',
   catalog: [],
   focusedBeforeModal: null,
 };
@@ -288,6 +289,11 @@ function renderGames() {
   grid.innerHTML = '';
   const empty = $('#library-empty');
   empty.hidden = state.games.length > 0;
+  const ninoStatus = $('#ninogames-library-status');
+  if (ninoStatus) {
+    ninoStatus.textContent = state.ninogamesLibraryMessage;
+    ninoStatus.hidden = !state.ninogamesLibraryMessage;
+  }
   for (const game of state.games) {
     const cover = game.cover
       ? el('img', { src: game.cover, alt: '', loading: 'lazy' })
@@ -307,7 +313,7 @@ function renderGames() {
         el('div', { class: 'tile-title', text: game.title }),
         el('div', {
           class: 'tile-meta',
-          text: `${game.kind === 'appimage' ? 'AppImage' : game.kind === 'windows' ? 'Windows .exe' : 'Linux'}${game.playtime ? ` · ${Math.round(game.playtime / 60)} min` : ''}`,
+          text: `${game.ninogames ? 'NinoGames · ' : ''}${game.kind === 'appimage' ? 'AppImage' : game.kind === 'windows' ? 'Windows .exe' : 'Linux'}${game.playtime ? ` · ${Math.round(game.playtime / 60)} min` : ''}`,
         }),
       ]
     );
@@ -391,11 +397,11 @@ function renderUpdates(plainUpdate, nino) {
   if (nino && nino.status === 'fulfilled' && nino.value) {
     const v = nino.value;
     const card = el('div', { class: 'card' }, [
-      el('span', { class: 'tag', text: 'NinoGames (suivi)' }),
+      el('span', { class: 'tag', text: 'Version du lanceur NinoGames' }),
       el('h3', { text: `Dernière version publiée : ${v.version}` }),
       el('p', { text: v.notes || 'Notes non fournies.' }),
       el('p', {
-        text: 'NinoGames est un launcher Windows : Plain OS suit les annonces, mais n’installe ni jeux ni mises à jour Windows.',
+        text: 'Consultez la release pour voir si une mise à jour du lanceur est disponible. Plain OS ne modifie ni le lanceur ni les jeux.',
       }),
     ]);
     if (v.url) {
@@ -404,7 +410,7 @@ function renderUpdates(plainUpdate, nino) {
           el('button', {
             class: 'btn btn-ghost',
             dataset: { focusable: '', href: v.url },
-            text: 'Ouvrir la page de version',
+            text: 'Consulter la release NinoGames',
             onclick: () => plain.openExternal(v.url),
           }),
         ])
@@ -499,16 +505,55 @@ function closePower() {
 let gamesRefreshRevision = 0;
 async function refreshGames() {
   const revision = ++gamesRefreshRevision;
+  const [plainResult, ninoResult] = await Promise.allSettled([
+    plain.listGames(),
+    typeof plain.listNinoGamesGames === 'function'
+      ? plain.listNinoGamesGames()
+      : Promise.resolve({ games: [], message: 'Le pont NinoGames doit être mis à jour.' }),
+  ]);
+
   let games = [];
-  try {
-    const result = await plain.listGames();
-    if (Array.isArray(result)) games = result;
-  } catch (error) {
-    console.error('Lecture de la bibliothèque impossible:', error);
+  let ninoMessage = '';
+  if (plainResult.status === 'fulfilled' && Array.isArray(plainResult.value)) {
+    games = plainResult.value;
+  } else if (plainResult.status === 'rejected') {
+    console.error('Lecture de la bibliothèque Plain OS impossible:', plainResult.reason);
   }
+
+  if (ninoResult.status === 'fulfilled' && ninoResult.value) {
+    const ninoGames = Array.isArray(ninoResult.value.games) ? ninoResult.value.games : [];
+    ninoMessage = ninoResult.value.supported === false ? '' : (ninoResult.value.message || '');
+    games = [...games, ...ninoGames];
+  } else {
+    ninoMessage = 'Impossible de lire la bibliothèque NinoGames.';
+    if (ninoResult.status === 'rejected') console.error('Lecture de la bibliothèque NinoGames impossible:', ninoResult.reason);
+  }
+
   if (revision !== gamesRefreshRevision) return;
+  state.ninogamesLibraryMessage = ninoMessage;
   state.games = games;
   renderGames();
+}
+
+async function pickNinoGamesLibrary() {
+  let filePath = null;
+  try {
+    filePath = await plain.pickFile({ kind: 'json' });
+  } catch (error) {
+    toast(`Sélection impossible : ${error.message}`);
+    return;
+  }
+  if (!filePath) return;
+
+  try {
+    const settings = await plain.setSettings({ ninogamesLibraryPath: filePath });
+    state.settings = { ...state.settings, ...settings };
+    renderSettings();
+    await refreshGames();
+    toast('Bibliothèque NinoGames configurée');
+  } catch (error) {
+    toast(`Configuration impossible : ${error.message}`);
+  }
 }
 
 async function launchGame(id) {
@@ -516,7 +561,9 @@ async function launchGame(id) {
   if (!game) return;
   showOverlay('Lancement', game ? game.title : '');
   try {
-    const res = await plain.launch(id);
+    const res = game.ninogames
+      ? await plain.launchNinoGamesGame(game.externalId)
+      : await plain.launch(id);
     await refreshGames();
     toast(
       res && res.extractAndRun
@@ -805,7 +852,12 @@ function bindGlobalActions() {
     const key = input.dataset.setting;
     const value = input.type === 'checkbox' ? input.checked : input.value;
     state.settings[key] = value;
-    plain.setSettings({ [key]: value }).catch(() => {});
+    plain.setSettings({ [key]: value })
+      .then(() => {
+        if (key === 'ninogamesLibraryPath') return refreshGames();
+        return undefined;
+      })
+      .catch(() => {});
   });
 }
 
@@ -813,6 +865,12 @@ function runAction(action) {
   switch (action) {
     case 'add-game':
       addGameFlow();
+      break;
+    case 'library-refresh':
+      refreshGames();
+      break;
+    case 'pick-ninogames-library':
+      pickNinoGamesLibrary();
       break;
     case 'open-catalog':
       showView('catalog');
@@ -944,6 +1002,11 @@ initializeShell();
       (navigator.userAgent.includes('Electron') ? 'Electron' : 'navigateur');
     for (const button of $$('[data-action=add-game]')) {
       button.textContent = state.platform === 'win32' ? 'Ajouter une application .exe' : 'Ajouter un jeu';
+    }
+    if (state.platform !== 'win32') {
+      const libraryPathField = $('[data-setting="ninogamesLibraryPath"]');
+      if (libraryPathField) libraryPathField.closest('.field').hidden = true;
+      for (const button of $$('[data-action=pick-ninogames-library]')) button.hidden = true;
     }
     if (state.platform !== 'linux') {
       for (const button of $$('[data-power=reboot], [data-power=poweroff]')) button.hidden = true;
