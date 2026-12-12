@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 const updater = require('../lib/updater');
 const { tempDir, serve, json } = require('./helpers');
@@ -63,7 +64,7 @@ test('downloadUpdate écrit le fichier et vérifie le SHA-256', async () => {
   try {
     const target = await updater.downloadUpdate(`${url}/fichier.zip`, dest, { sha256: sha });
     assert.ok(content.equals(fs.readFileSync(target)));
-    assert.equal(target, pathJoin(dest, 'fichier.zip'));
+    assert.equal(target, path.join(dest, 'fichier.zip'));
   } finally {
     await new Promise((r) => server.close(r));
   }
@@ -83,7 +84,3 @@ test('downloadUpdate rejette un SHA-256 incorrect', async () => {
     await new Promise((r) => server.close(r));
   }
 });
-
-function pathJoin(dir, name) {
-  return `${dir}/${name}`;
-}
