@@ -87,6 +87,15 @@
         <button class="source-chip" data-focusable data-action="open-library">Installés</button>
       </div>
 
+      <section class="store-section fallback-section" id="home-nino-installed" hidden>
+        <div class="store-section-heading">
+          <div><p class="eyebrow">JEUX INSTALLÉS · PRÊTS À JOUER</p><h2>Vos jeux NinoGames</h2></div>
+          <button class="text-button" data-focusable data-action="open-library">Ouvrir la bibliothèque <span aria-hidden="true">›</span></button>
+        </div>
+        <p id="home-nino-installed-message" class="hint">Les jeux déjà installés apparaîtront ici. Leurs fichiers resteront inchangés.</p>
+        <div id="home-nino-row" class="store-row" role="list"></div>
+      </section>
+
       <section class="store-section" id="home-anker-section">
         <div class="store-section-heading">
           <div><p class="eyebrow">FICHES WEB</p><h2>AnkerGames</h2></div>
@@ -111,13 +120,16 @@
         <div id="home-other-row" class="store-row" role="list"></div>
       </section>
 
-      <section class="store-section fallback-section" id="home-nino-fallback" hidden>
+      <section class="store-section fallback-section" id="home-nino-setup" hidden>
         <div class="store-section-heading">
-          <div><p class="eyebrow">SOLUTION DE REPLI LOCALE</p><h2>Vos jeux installés NinoGames</h2></div>
-          <button class="text-button" data-focusable data-action="open-library">Ouvrir la bibliothèque <span aria-hidden="true">›</span></button>
+          <div><p class="eyebrow">JEUX LOCAUX</p><h2>Aucun jeu NinoGames trouvé</h2></div>
         </div>
-        <p class="hint">Une ou plusieurs listes en ligne sont indisponibles ou partielles. Ces jeux sont déjà installés sur cet ordinateur; leurs fichiers restent inchangés.</p>
-        <div id="home-nino-row" class="store-row" role="list"></div>
+        <p id="home-nino-setup-message" class="hint" aria-live="polite"></p>
+        <p class="hint">Sélectionne le fichier <code>sudata.json</code> de NinoGames. En version portable, il se trouve dans <code>NinoGamesData</code>, à côté de l’exécutable portable. Plain OS lira uniquement les jeux marqués comme installés et ne copiera ni ne modifiera leurs fichiers.</p>
+        <div class="actions">
+          <button class="btn btn-primary" data-focusable data-action="pick-ninogames-library">Choisir sudata.json…</button>
+          <button class="btn btn-ghost" data-focusable data-action="open-library">Ouvrir la bibliothèque</button>
+        </div>
       </section>
 
       <p class="catalog-disclaimer">Les cartes SteamRIP et AnkerGames ouvrent des fiches web, pas des fichiers de jeu. Plain OS ne télécharge ni n’installe les jeux de ces sources.</p>
@@ -183,6 +195,7 @@
             <input id="ninogames-library-path" data-focusable data-setting="ninogamesLibraryPath" type="text" placeholder="Par défaut : %APPDATA%\NinoGames\sudata.json" />
             <button class="btn btn-ghost" data-focusable data-action="pick-ninogames-library">Parcourir…</button>
           </div>
+          <p class="hint">Si NinoGames est en version portable, choisissez <code>NinoGamesData\sudata.json</code> dans le dossier de son exécutable.</p>
         </div>
         <label class="field">
           <span>Dossier des jeux</span>

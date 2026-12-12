@@ -20,6 +20,7 @@ test('Plain OS affiche directement le Catalogue sans écran de démarrage', () =
   assert.match(renderer, /function setStartupStatus\(message\)/);
   assert.match(renderer, /view:\s*'catalog'/);
   assert.match(renderer, /if \(!state\.settingsReady \|\| state\.catalogTried\) return;/);
+  assert.match(renderer, /function initializeShell\(\)[\s\S]*?renderCatalogHome\(\);\s*renderCatalog\(\);\s*setCatalogStatus\('Préparation du catalogue…'\);/);
   assert.ok(
     renderer.indexOf('initializeShell();') < renderer.indexOf('(async function init()'),
     'la structure du catalogue doit être activée avant l’initialisation asynchrone'
@@ -46,11 +47,24 @@ test('la navigation Accueil, Parcourir et Bibliothèque est câblée', () => {
   assert.match(renderer, /search\.addEventListener\('input',[\s\S]*?showView\('browse'\)/);
 });
 
-test('la solution de repli NinoGames lance uniquement les jeux déjà installés', () => {
-  assert.match(html, /id="home-nino-fallback" hidden/);
-  assert.match(html, /leurs fichiers restent inchangés/);
+test('les jeux NinoGames installés sont jouables depuis l’accueil sans modifier leurs fichiers', () => {
+  assert.match(html, /id="home-nino-installed" hidden/);
+  assert.match(html, /id="home-nino-setup" hidden/);
+  assert.match(html, /id="home-nino-installed-message"/);
+  assert.match(html, /NinoGamesData/);
+  assert.match(html, /fichiers resteront inchangés/i);
+  assert.match(html, /data-action="pick-ninogames-library"/);
   assert.match(renderer, /state\.games\.filter\(\(game\) => game\.ninogames\)/);
   assert.match(renderer, /source\.stale \|\| source\.partial/);
+  assert.match(renderer, /const useNinoFallback = installedNino\.length > 0 && \([\s\S]*?state\.catalogLoading && sourceGames\.length === 0/);
+  assert.match(renderer, /const showNinoSetup = state\.platform === 'win32'/);
   assert.match(renderer, /if \(state\.featuredGame\.ninogames\) launchGame\(state\.featuredGame\.id\)/);
-  assert.match(renderer, /renderStoreRow\('home-nino-row', useNinoFallback \? installedNino : \[\]/);
+  assert.match(renderer, /renderStoreRow\('home-nino-row', installedNino, \(game\) => launchGame\(game\.id\)\)/);
+  assert.match(renderer, /const useInstalledFeature = installedNino\.length > 0 &&/);
+  assert.match(renderer, /state\.featuredGameChosen = true/);
+  assert.match(renderer, /const res = game\.ninogames\s*\? await plain\.launchNinoGamesGame\(game\.externalId\)/);
+  assert.match(renderer, /NinoGames · Cliquer pour jouer/);
+  assert.match(renderer, /class: 'store-card-action', text: 'Jouer'/);
+  assert.match(renderer, /Jouer à \$\{game\.title\}/);
+  assert.match(renderer, /class: 'sidebar-game sidebar-game-configure'/);
 });

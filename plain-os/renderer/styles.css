@@ -168,6 +168,15 @@ button {
   background: var(--panel-hover);
 }
 
+.sidebar-game-configure {
+  color: #8ba5b2;
+  font-size: 0.65rem;
+}
+
+.sidebar-game-configure:hover {
+  color: var(--accent);
+}
+
 .sidebar-game img,
 .sidebar-game .sidebar-game-placeholder {
   width: 1.65rem;
@@ -626,6 +635,14 @@ button {
   font-size: 0.58rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.store-card-action {
+  display: inline-block;
+  margin-top: 0.4rem;
+  color: var(--accent);
+  font-size: 0.62rem;
+  font-weight: 750;
 }
 
 .store-card:hover .store-card-art img,

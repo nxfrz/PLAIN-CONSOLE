@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const library = require('../lib/ninogames-library');
+const launcher = require('../lib/launcher');
 
 const executable = 'C:\\Users\\Nino\\Games\\space\\space.exe';
 const installDir = 'C:\\Users\\Nino\\Games\\space';
@@ -67,6 +68,11 @@ test('normalizeLibrary importe uniquement les jeux installés avec un exe dans l
     source: 'NinoGames',
     ninogames: true,
   });
+
+  const command = launcher.resolveCommand(games[0], { platform: 'win32' });
+  assert.equal(command.cmd, executable);
+  assert.deepEqual(command.args, ['--windowed', '-language', 'fr']);
+  assert.equal(command.windows, true);
 });
 
 test('readLibraryFile fournit les jeux installés et un message si le fichier manque', () => {

@@ -8,9 +8,17 @@ le code d'un lanceur Windows, pas les fichiers des jeux ni un manifeste de jeux
 
 Plain OS peut lire en lecture seule la bibliothèque locale NinoGames et afficher
 ses jeux installés dans **Bibliothèque**. Il utilise le fichier par défaut
-`%APPDATA%\NinoGames\sudata.json`. En mode portable ou pour une autre
-installation, sélectionnez `sudata.json` dans **Paramètres → Bibliothèque
-NinoGames → Parcourir…**. Le bouton **Actualiser** de la Bibliothèque relit les
+`%APPDATA%\NinoGames\sudata.json`. En mode portable, NinoGames place ses
+fichiers dans `NinoGamesData\sudata.json`, à côté de son exécutable portable ;
+choisissez ce fichier dans **Paramètres → Bibliothèque NinoGames → Parcourir…**
+ou via **Configurer NinoGames…** dans la barre latérale. Le même sélecteur
+permet de choisir le fichier d’une autre installation.
+
+L’Accueil affiche les jeux NinoGames installés dans une rangée **Prêts à
+jouer** : sélectionnez une carte pour lancer directement son `.exe`. Ils restent
+visibles même si les listes SteamRIP ou AnkerGames sont disponibles. Si aucun
+jeu n’est détecté et que les listes en ligne échouent, l’Accueil propose de
+choisir `sudata.json`. Le bouton **Actualiser** de la Bibliothèque relit les
 deux bibliothèques.
 
 Seules les entrées marquées comme installées, avec un `.exe` existant sous leur
