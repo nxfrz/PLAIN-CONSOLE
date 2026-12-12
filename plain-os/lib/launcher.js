@@ -16,11 +16,11 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 
-function hasCommand(name, env = process.env) {
+function hasCommand(name, env = process.env, fsDep = fs) {
   const dirs = String(env.PATH || '').split(path.delimiter).filter(Boolean);
   for (const dir of dirs) {
     try {
-      if (fs.accessSync(path.join(dir, name), fs.constants.X_OK) === undefined) return true;
+      if (fsDep.accessSync(path.join(dir, name), fsDep.constants.X_OK) === undefined) return true;
     } catch {
       /* ignorer */
     }
