@@ -26,11 +26,16 @@ const launcher = require('./lib/launcher');
 const catalog = require('./lib/catalog');
 const gameSources = require('./lib/game-sources');
 const updater = require('./lib/updater');
+const { watchDevelopmentFiles } = require('./lib/dev-watcher');
 const ninogames = require('./lib/ninogames');
 const ninogamesLibrary = require('./lib/ninogames-library');
 
 let mainWindow = null;
 let powerBlocker = null;
+let developmentWatcher = null;
+let developmentUpdateTimer = null;
+let developmentRestartPending = false;
+const DEVELOPMENT_UPDATE_DEBOUNCE_MS = 250;
 
 function logStartupIssue(context, error) {
   const detail = error instanceof Error
@@ -47,6 +52,53 @@ function logStartupIssue(context, error) {
     console.error('Impossible d’écrire le journal de démarrage:', logError);
   }
   console.error(line);
+}
+
+function scheduleDevelopmentUpdate(scope, changedFile) {
+  if (app.isPackaged) return;
+  if (scope === 'runtime') developmentRestartPending = true;
+  clearTimeout(developmentUpdateTimer);
+  developmentUpdateTimer = setTimeout(() => {
+    developmentUpdateTimer = null;
+    const restart = developmentRestartPending;
+    developmentRestartPending = false;
+
+    if (restart) {
+      console.info(`[Plain OS dev] ${changedFile} changed; restarting Electron.`);
+      app.relaunch();
+      app.exit(0);
+      return;
+    }
+
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const contents = mainWindow.webContents;
+    if (contents.isDestroyed()) return;
+    console.info(`[Plain OS dev] ${changedFile} changed; reloading the interface.`);
+    try {
+      contents.reloadIgnoringCache();
+    } catch (error) {
+      logStartupIssue('Rechargement de développement impossible', error);
+    }
+  }, DEVELOPMENT_UPDATE_DEBOUNCE_MS);
+}
+
+function startDevelopmentWatcher() {
+  if (app.isPackaged || developmentWatcher) return;
+  developmentWatcher = watchDevelopmentFiles(__dirname, {
+    onRendererChange: (file) => scheduleDevelopmentUpdate('renderer', file),
+    onRuntimeChange: (file) => scheduleDevelopmentUpdate('runtime', file),
+    onError: (error) => logStartupIssue('Surveillance de développement', error),
+  });
+}
+
+function stopDevelopmentWatcher() {
+  clearTimeout(developmentUpdateTimer);
+  developmentUpdateTimer = null;
+  developmentRestartPending = false;
+  if (developmentWatcher) {
+    developmentWatcher.close();
+    developmentWatcher = null;
+  }
 }
 
 function createWindow() {
@@ -416,6 +468,8 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     createWindow();
+    startDevelopmentWatcher();
+    app.once('will-quit', stopDevelopmentWatcher);
     powerBlocker = powerSaveBlocker.start('prevent-display-sleep');
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

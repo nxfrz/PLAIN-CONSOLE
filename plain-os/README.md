@@ -11,6 +11,12 @@ npm start
 npm test
 ```
 
+Avec `npm start`, l’application surveille les sources en mode développement : une
+modification de l’interface (HTML, CSS, JavaScript du rendu ou ressources)
+recharge la fenêtre après une courte pause; une modification de `main.js` ou des
+modules `lib/` redémarre Electron, sauf `lib/gamepad.js` qui recharge l’interface.
+Ce mécanisme est désactivé dans les builds packagés. Il ne publie ni ne pousse les changements.
+
 ## Produire les `.exe` Windows
 
 Sur Windows x64 avec Node.js 22 :
@@ -27,7 +33,7 @@ les `.exe` comme artefact de workflow. Voir [../docs/WINDOWS.md](../docs/WINDOWS
 
 ## Tests
 
-La suite `node:test` couvre 58 cas : store, lanceur (Linux/AppImage/Windows simulé),
+La suite `node:test` couvre 62 cas : store, lanceur (Linux/AppImage/Windows simulé),
 les sources de jeux, les manifestes du catalogue, les transferts vérifiés,
 l'updater, le mapping manette, le suivi NinoGames et l'import de sa bibliothèque. Les tests ne remplacent pas
 les validations sur un PC Windows, une VM Debian ou une manette réelle.
@@ -47,6 +53,7 @@ les validations sur un PC Windows, une VM Debian ou une manette réelle.
 | `lib/ninogames.js` | Suivi de la version du lanceur NinoGames |
 | `lib/ninogames-library.js` | Lecture en lecture seule des jeux installés dans NinoGames sous Windows |
 | `lib/gamepad.js` | Mapping manette (logique pure et tests unitaires) |
+| `lib/dev-watcher.js` | Rechargement à chaud du rendu en mode développement |
 | `renderer/` | Interface HTML/CSS/JS et marque utilisateur |
 
 ## Sécurité et limites
