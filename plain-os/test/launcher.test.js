@@ -10,7 +10,7 @@ function fakeFs({ fuse = true, fusermount = true } = {}) {
     constants: { F_OK: 0, X_OK: 1 },
     accessSync(p) {
       if (p === '/dev/fuse' && fuse) return undefined;
-      if (/\/fusermount3?$/.test(p) && fusermount) return undefined;
+      if (/[\\/]fusermount3?$/.test(p) && fusermount) return undefined;
       throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
     },
     chmodSync() {},
