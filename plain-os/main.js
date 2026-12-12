@@ -1,0 +1,276 @@
+'use strict';
+
+/**
+ * main.js — processus principal Electron de Plain OS.
+ *
+ * Fenêtre plein écran / kiosque, pont IPC vers le rendu, lancement de jeux,
+ * catalogue distant, mises à jour et actions d'alimentation.
+ */
+
+const path = require('path');
+const fs = require('fs');
+const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker } = require('electron');
+
+// Répertoire de données : sur l'ISO live on force /home/plain/.plain-os.
+if (process.env.PLAIN_OS_LIVE === '1') {
+  process.env.PLAIN_OS_DATA_DIR = process.env.PLAIN_OS_DATA_DIR || '/home/plain/.plain-os';
+} else if (!process.env.PLAIN_OS_DATA_DIR) {
+  process.env.PLAIN_OS_DATA_DIR = path.join(app.getPath('userData'), 'data');
+}
+if (process.env.PLAIN_OS_DISABLE_GPU === '1') {
+  app.commandLine.appendSwitch('disable-gpu');
+}
+
+const store = require('./lib/store');
+const launcher = require('./lib/launcher');
+const catalog = require('./lib/catalog');
+const updater = require('./lib/updater');
+const ninogames = require('./lib/ninogames');
+
+let mainWindow = null;
+let powerBlocker = null;
+
+function createWindow() {
+  const width = 1920;
+  const height = 1080;
+  mainWindow = new BrowserWindow({
+    width,
+    height,
+    backgroundColor: '#000000',
+    show: false,
+    frame: false,
+    kiosk: true,
+    fullscreen: true,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+    mainWindow.setFullScreen(true);
+  });
+
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  // En mode console on ne ferme pas sur Accueil : l'interface reste dedans.
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function send(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+// ---------------------------------------------------------------- IPC store
+
+ipcMain.handle('store:list', async () => store.listGames());
+ipcMain.handle('store:get', async (_e, id) => store.getGame(id));
+ipcMain.handle('store:add', async (_e, input) => store.addGame(input));
+ipcMain.handle('store:update', async (_e, id, patch) => store.updateGame(id, patch));
+ipcMain.handle('store:remove', async (_e, id) => store.removeGame(id));
+ipcMain.handle('store:recordPlay', async (_e, id) => store.recordPlay(id));
+ipcMain.handle('store:settings', async () => store.getSettings());
+ipcMain.handle('store:setSettings', async (_e, patch) => {
+  const current = store.getSettings();
+  const next = { ...current, ...patch };
+  await store.save({ ...store.defaultData(), settings: next, games: (await store.listGames()) });
+  return next;
+});
+
+// ------------------------------------------------------------------ IPC jeux
+
+ipcMain.handle('app:launch', async (_e, id) => {
+  const game = await store.getGame(id);
+  if (!game) throw new Error(`Jeu introuvable: ${id}`);
+  try {
+    const accessMode = game.kind === 'appimage' ? fs.constants.R_OK : fs.constants.X_OK;
+    await fs.promises.access(game.path, accessMode);
+    const { pid, child, resolved } = launcher.launch(game);
+    let launchedAt = null;
+    let ended = false;
+    let windowHidden = false;
+    let playRecorded = Promise.resolve();
+
+    const restoreWindow = () => {
+      if (!windowHidden || !mainWindow || mainWindow.isDestroyed()) return;
+      windowHidden = false;
+      mainWindow.show();
+      mainWindow.focus();
+    };
+    const onExit = () => {
+      ended = true;
+      restoreWindow();
+      if (launchedAt === null) return;
+      const seconds = Math.max(0, Math.round((Date.now() - launchedAt) / 1000));
+      playRecorded
+        .then(() => store.addPlaytime(id, seconds))
+        .then(() => send('app:gameEnded', id))
+        .catch(() => send('app:gameEnded', id));
+    };
+    const onError = () => {
+      ended = true;
+      restoreWindow();
+    };
+
+    child.once('exit', onExit);
+    child.once('error', onError);
+    await new Promise((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
+
+    launchedAt = Date.now();
+    playRecorded = store.recordPlay(id);
+    await playRecorded;
+    if (!ended && mainWindow && !mainWindow.isDestroyed()) {
+      windowHidden = true;
+      mainWindow.hide();
+    }
+    return { ok: true, pid, extractAndRun: resolved.extractAndRun, appimage: resolved.appimage };
+  } catch (err) {
+    throw new Error(`Impossible de lancer « ${game.title} » : ${err.message}`);
+  }
+});
+
+ipcMain.handle('app:pickFile', async (_e, opts = {}) => {
+  const kind = opts.kind === 'appimage' ? 'appimage' : 'linux';
+  const filters =
+    kind === 'appimage'
+      ? [{ name: 'AppImage', extensions: ['AppImage', 'appimage'] }, { name: 'Tous', extensions: ['*'] }]
+      : [{ name: 'Exécutables Linux', extensions: ['*'] }];
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters,
+    title: kind === 'appimage' ? 'Choisir un AppImage' : 'Choisir un programme Linux',
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+  return result.filePaths[0];
+});
+
+ipcMain.handle('app:version', async () => app.getVersion());
+
+ipcMain.handle('app:info', async () => ({
+  version: app.getVersion(),
+  home: require('os').homedir(),
+  live: process.env.PLAIN_OS_LIVE === '1',
+}));
+
+ipcMain.handle('shell:openExternal', async (_e, url) => {
+  if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new Error('URL invalide');
+  await shell.openExternal(url);
+  return true;
+});
+
+// -------------------------------------------------------------- IPC catalogue
+
+ipcMain.handle('catalog:fetch', async (_e, url) => {
+  const manifest = await catalog.fetchManifest(String(url));
+  return manifest;
+});
+
+ipcMain.handle('catalog:importLocal', async (_e, filePath) => {
+  if (typeof filePath !== 'string' || !filePath) throw new Error('Chemin invalide');
+  const raw = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
+  const v = catalog.normalizeManifest(raw);
+  if (!v.ok) throw new Error(`Manifeste invalide: ${v.errors.join(', ')}`);
+  return v.manifest;
+});
+
+ipcMain.handle('catalog:install', async (_e, entry, destDir) => {
+  if (!entry || typeof entry !== 'object') throw new Error('Entrée de catalogue invalide');
+  if (typeof destDir !== 'string' || !destDir) throw new Error('Répertoire de destination invalide');
+  const target = await catalog.installFromUrl(entry, destDir);
+  return target;
+});
+
+// ----------------------------------------------------------- IPC mises à jour
+
+ipcMain.handle('update:check', async () => {
+  const settings = store.getSettings();
+  const result = await updater.check(app.getVersion(), settings.updateUrl);
+  return result;
+});
+
+ipcMain.handle('update:download', async (_e, url, destDir, sha256) => {
+  const target = await updater.downloadUpdate(String(url), String(destDir), { sha256 });
+  return target;
+});
+
+// ------------------------------------------------------------- IPC NinoGames
+
+ipcMain.handle('ninogames:check', async () => {
+  const settings = store.getSettings();
+  return ninogames.fetchRepoVersion(settings.ninogamesRepo);
+});
+
+// ------------------------------------------------------------------ IPC power
+
+ipcMain.handle('system:power', async (_e, action) => {
+  const { spawn } = require('child_process');
+  const run = (cmd, args) =>
+    new Promise((resolve) => {
+      const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+      child.on('error', () => resolve(false));
+      child.on('exit', (code) => resolve(code === 0));
+      child.unref();
+    });
+
+  switch (action) {
+    case 'poweroff': {
+      const ok = (await run('systemctl', ['poweroff'])) ||
+        (await run('sudo', ['-n', '/usr/local/sbin/plain-os-power', 'poweroff']));
+      return { ok };
+    }
+    case 'reboot': {
+      const ok = (await run('systemctl', ['reboot'])) ||
+        (await run('sudo', ['-n', '/usr/local/sbin/plain-os-power', 'reboot']));
+      return { ok };
+    }
+    case 'restart-ui':
+      app.relaunch();
+      app.exit(0);
+      return { ok: true };
+    case 'quit':
+      app.quit();
+      return { ok: true };
+    default:
+      throw new Error(`Action d'alimentation inconnue: ${action}`);
+  }
+});
+
+// --------------------------------------------------------------------- cycle
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    createWindow();
+    powerBlocker = powerSaveBlocker.start('prevent-display-sleep');
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
+
+module.exports = { createWindow, send };

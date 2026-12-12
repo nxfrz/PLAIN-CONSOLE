@@ -1,0 +1,17 @@
+{
+  "name": "plain-os",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Interface de console de jeux minimaliste noir et blanc pour Plain OS",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  }
+}
