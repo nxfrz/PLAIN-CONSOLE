@@ -13,7 +13,7 @@ essai d'application ou de manette sur le système visé.
 | AppImage x86_64 | ⚠️ prototype | FUSE direct ou `--appimage-extract-and-run` ; compatibilité selon l'AppImage |
 | Clavier | ⚠️ code écrit | Flèches, Entrée, Retour, F11 ; pas de test de bout en bout |
 | Manette | ⚠️ expérimental | Mapping standard testé en unité ; aucun test matériel |
-| Catalogue distant | ⚠️ prototype | Manifeste testé sur HTTP local ; catalogue livré vide, endpoint public non validé |
+| Catalogue distant | ⚠️ prototype | Listes SteamRIP/AnkerGames et manifestes JSON ; réseau et HTML des sources à valider sur les systèmes cibles |
 
 ## Différence entre les deux éditions
 
@@ -39,8 +39,9 @@ ajoutée plus tard.
 ## Intégration NinoGames
 
 Le dépôt `nino-exe/ninogames` contient un lanceur Windows, pas les fichiers de
-jeux ni un manifeste à distribuer. Son lanceur parcourt des sources tierces ;
-Plain OS ne les scrape pas et ne télécharge pas leurs jeux.
+jeux ni un manifeste à distribuer. L'intégration locale NinoGames de Plain OS
+reste indépendante du catalogue SteamRIP/AnkerGames : elle ne modifie pas les
+installations existantes et n'en récupère pas de fichiers.
 
 L'intégration actuelle :
 

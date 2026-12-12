@@ -25,3 +25,13 @@ test('Plain OS affiche directement le Catalogue sans écran de démarrage', () =
     'la structure du catalogue doit être activée avant l’initialisation asynchrone'
   );
 });
+
+test('le Catalogue distingue les fiches SteamRIP/AnkerGames des fichiers téléchargeables', () => {
+  assert.match(html, /SteamRIP et AnkerGames/);
+  assert.match(html, /id="catalog-search"/);
+  assert.match(html, /id="catalog-source-filter"/);
+  assert.match(main, /catalog:sourceLists/);
+  assert.match(renderer, /entry\.kind === 'external'/);
+  assert.match(renderer, /Ouvrir la fiche web/);
+  assert.match(renderer, /ne télécharge ni n’installe les jeux depuis ces fiches/);
+});

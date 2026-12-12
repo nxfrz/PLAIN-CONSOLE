@@ -37,18 +37,38 @@
 
     <!-- ------------------------------------------------------------ Catalogue -->
     <section class="view active" id="view-catalog" data-view="catalog">
-      <h1 class="view-title">Catalogue (prototype)</h1>
+      <h1 class="view-title">Catalogue des jeux</h1>
       <p class="hint">
-        Le manifeste distant est vide par défaut. Importez votre propre catalogue
-        JSON ; aucun jeu NinoGames n'est fourni ni téléchargé automatiquement.
+        Listes SteamRIP et AnkerGames. Les cartes ouvrent leurs fiches web — pas des liens directs vers des fichiers ; Plain OS ne télécharge ni n’installe les jeux de ces sources. Vous pouvez aussi importer un manifeste JSON personnel.
       </p>
       <p id="startup-status" class="hint" aria-live="polite" hidden></p>
       <div class="actions">
-        <button class="btn" data-focusable data-action="catalog-refresh">Actualiser</button>
+        <button class="btn" data-focusable data-action="catalog-refresh">Actualiser les sources</button>
         <button class="btn btn-ghost" data-focusable data-action="catalog-pick">Choisir un manifeste local…</button>
+      </div>
+      <div class="catalog-controls">
+        <label class="field">
+          <span>Rechercher un jeu</span>
+          <input id="catalog-search" data-focusable type="search" autocomplete="off" placeholder="Titre ou source" />
+        </label>
+        <label class="field">
+          <span>Source</span>
+          <select id="catalog-source-filter" data-focusable>
+            <option value="all">Toutes les sources</option>
+            <option value="steamrip">SteamRIP</option>
+            <option value="ankergames">AnkerGames</option>
+            <option value="other">Autres catalogues</option>
+          </select>
+        </label>
+        <p id="catalog-results" class="catalog-results" aria-live="polite">0 résultat(s)</p>
       </div>
       <div id="catalog-status" class="hint" aria-live="polite"></div>
       <div id="catalog" class="grid" role="list"></div>
+      <div id="catalog-pagination" class="actions catalog-pagination" hidden>
+        <button id="catalog-prev" class="btn btn-ghost" data-focusable data-action="catalog-prev" disabled>Précédent</button>
+        <span id="catalog-page-status" class="hint">Page 1 / 1</span>
+        <button id="catalog-next" class="btn btn-ghost" data-focusable data-action="catalog-next" disabled>Suivant</button>
+      </div>
     </section>
 
     <!-- -------------------------------------------------------- Mises à jour -->

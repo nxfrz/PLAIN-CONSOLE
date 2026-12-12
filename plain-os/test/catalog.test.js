@@ -34,6 +34,27 @@ test('validateManifest reconnaît les programmes Windows du build .exe', () => {
   assert.equal(v.manifest.games[0].kind, 'windows');
 });
 
+test('validateManifest accepte une fiche externe HTTPS sans la traiter comme un fichier', () => {
+  const v = catalog.validateManifest({
+    name: 'Fiches externes',
+    games: [{ id: 'listing-game', title: 'Jeu listé', kind: 'external', externalUrl: 'https://example.org/game' }],
+  });
+  assert.equal(v.ok, true);
+  assert.equal(v.manifest.games[0].url, null);
+  assert.equal(v.manifest.games[0].externalUrl, 'https://example.org/game');
+});
+
+test('validateManifest rejette les fiches externes HTTP ou avec identifiants URL', () => {
+  for (const externalUrl of ['http://example.org/game', 'https://user:pass@example.org/game']) {
+    const v = catalog.validateManifest({
+      name: 'Fiches externes',
+      games: [{ id: 'listing-game', title: 'Jeu listé', kind: 'external', externalUrl }],
+    });
+    assert.equal(v.ok, false);
+    assert.match(v.errors.join(' '), /externalUrl/);
+  }
+});
+
 test('validateManifest signale les erreurs', () => {
   const v = catalog.validateManifest({
     name: 'X',
@@ -74,6 +95,15 @@ test('installFromUrl refuse les URL non HTTP(S)', async () => {
   await assert.rejects(
     () => catalog.installFromUrl({ id: 'x', title: 'X', kind: 'linux', url: 'file:///etc/passwd' }, tempDir()),
     /HTTP\(S\)/
+  );
+});
+
+test('installFromUrl ne télécharge pas une fiche externe', async () => {
+  await assert.rejects(
+    () => catalog.installFromUrl({
+      id: 'listing', title: 'Fiche externe', kind: 'external', externalUrl: 'https://example.org/game',
+    }, tempDir()),
+    /fiche externe/
   );
 });
 

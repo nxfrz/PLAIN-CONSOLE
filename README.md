@@ -44,7 +44,7 @@ peut avertir qu'il provient d'un éditeur inconnu.
 | Build Windows x64 `.exe` | ⚙️ workflow ajouté | CI construit l'installateur et le portable ; build à vérifier par le workflow |
 | Bibliothèque Linux / AppImage | ⚠️ prototype + tests unitaires | Un vrai jeu n'a pas été lancé depuis l'ISO |
 | Bibliothèque Windows `.exe` | ⚠️ code écrit | Disponible dans le build Windows ; pas encore testé sur un PC Windows réel |
-| Catalogue JSON | ⚠️ prototype | Catalogue par défaut vide ; accès réel sur ISO/Windows à valider |
+| Catalogue des jeux | ⚠️ prototype | Listes SteamRIP/AnkerGames et manifestes JSON ; réseau et structure des sites à valider sur ISO/Windows |
 | Navigation clavier | ⚠️ code écrit | Flèches, Entrée, Retour, F11 ; pas de test de bout en bout |
 | Navigation manette | ⚠️ expérimental | Mapping unitaire uniquement ; aucun test matériel |
 | Mises à jour Plain OS | ⚠️ partiel | Vérification et téléchargement ; aucune installation automatique |
@@ -56,13 +56,15 @@ peut avertir qu'il provient d'un éditeur inconnu.
 Les fonctions ⚠️ ne sont pas déclarées terminées : les tests unitaires ne
 remplacent pas les essais sur une vraie machine.
 
-### NinoGames
+### Catalogue et NinoGames
 
-Plain OS affiche la version et les notes du lanceur NinoGames, puis ouvre sa
-page de release. Sur Windows, il peut aussi lire les jeux **déjà installés**
-dans la bibliothèque locale NinoGames et lancer leurs `.exe`. Il ne télécharge
-ni ne met à jour les jeux, n'embarque pas NinoGames, et l'ISO Linux ne lance pas
-les exécutables Windows. Voir
+Le catalogue peut afficher les fiches listées par SteamRIP et AnkerGames ; ces
+cartes ouvrent leurs pages web et ne déclenchent aucun téléchargement de jeu.
+Plain OS peut aussi lire des manifestes JSON personnels. Cette fonction ne
+remplace pas l'intégration locale NinoGames : sur Windows, Plain OS peut lire
+les jeux **déjà installés** dans la bibliothèque NinoGames et lancer leurs
+`.exe`, sans télécharger ni modifier ces installations. L'ISO Linux ne lance
+pas les exécutables Windows. Voir
 [integrations/ninogames/README.md](integrations/ninogames/README.md).
 
 ---
@@ -73,7 +75,7 @@ les exécutables Windows. Voir
 cd plain-os
 npm ci
 npm start
-npm test            # 48 tests unitaires
+npm test            # tests unitaires
 npm run dist:win     # à lancer sous Windows : produit release/*.exe
 ```
 

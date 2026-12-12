@@ -24,6 +24,7 @@ if (process.env.PLAIN_OS_DISABLE_GPU === '1') {
 const store = require('./lib/store');
 const launcher = require('./lib/launcher');
 const catalog = require('./lib/catalog');
+const gameSources = require('./lib/game-sources');
 const updater = require('./lib/updater');
 const ninogames = require('./lib/ninogames');
 const ninogamesLibrary = require('./lib/ninogames-library');
@@ -259,6 +260,13 @@ ipcMain.handle('shell:openExternal', async (_e, url) => {
 ipcMain.handle('catalog:fetch', async (_e, url) => {
   const manifest = await catalog.fetchManifest(String(url));
   return manifest;
+});
+
+ipcMain.handle('catalog:sourceLists', async (_e, options) => {
+  return gameSources.fetchGameSources({
+    cacheDir: path.join(store.dataDir(), 'game-catalog-cache'),
+    force: Boolean(options && options.force),
+  });
 });
 
 ipcMain.handle('catalog:importLocal', async (_e, filePath) => {

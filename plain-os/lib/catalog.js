@@ -23,7 +23,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { streamResponseToFile } = require('./transfer');
 
-const KINDS = ['linux', 'appimage', 'catalog', 'windows'];
+const KINDS = ['linux', 'appimage', 'catalog', 'windows', 'external'];
 const DEFAULT_TIMEOUT_MS = 15000;
 
 function isObject(v) {
@@ -53,7 +53,23 @@ function validateManifest(raw) {
     const kind = KINDS.includes(g.kind) ? g.kind : 'linux';
     const hasUrl = typeof g.url === 'string' && g.url.length > 0;
     const hasPath = typeof g.path === 'string' && g.path.length > 0;
-    if (!hasUrl && !hasPath) errors.push(`games[${i}] : ni url ni path`);
+    const hasExternalUrl = typeof g.externalUrl === 'string' && g.externalUrl.length > 0;
+    if (kind === 'external') {
+      if (!hasExternalUrl) {
+        errors.push(`games[${i}].externalUrl manquant`);
+      } else {
+        try {
+          const external = new URL(g.externalUrl);
+          if (external.protocol !== 'https:' || external.username || external.password) {
+            errors.push(`games[${i}].externalUrl doit être une URL HTTPS publique`);
+          }
+        } catch {
+          errors.push(`games[${i}].externalUrl invalide`);
+        }
+      }
+    } else if (!hasUrl && !hasPath) {
+      errors.push(`games[${i}] : ni url ni path`);
+    }
     if (g.sha256 !== undefined && !/^[0-9a-fA-F]{64}$/.test(String(g.sha256))) {
       errors.push(`games[${i}].sha256 invalide`);
     }
@@ -64,6 +80,7 @@ function validateManifest(raw) {
       kind,
       url: hasUrl ? g.url : null,
       path: hasPath ? g.path : null,
+      externalUrl: kind === 'external' ? g.externalUrl : null,
       sha256: g.sha256 ? String(g.sha256).toLowerCase() : null,
       cover: typeof g.cover === 'string' ? g.cover : null,
       description: typeof g.description === 'string' ? g.description : '',
@@ -128,6 +145,9 @@ function sanitizeFilename(name) {
  * Retourne le chemin final. Vérifie le sha256 si présent.
  */
 async function installFromUrl(entry, destDir, opts = {}) {
+  if (entry && entry.kind === 'external') {
+    throw new Error('Cette entrée ouvre une fiche externe et ne peut pas être téléchargée depuis Plain OS');
+  }
   if (!entry || typeof entry.url !== 'string' || !entry.url) throw new Error('Entrée sans url');
   if (!KINDS.includes(entry.kind)) throw new Error(`Type de jeu invalide: ${entry.kind}`);
   if (entry.sha256 !== undefined && entry.sha256 !== null && !/^[0-9a-f]{64}$/i.test(entry.sha256)) {

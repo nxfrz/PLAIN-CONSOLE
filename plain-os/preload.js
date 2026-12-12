@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('plain', {
 
   // Catalogue
   fetchCatalog: (url) => invoke('catalog:fetch', url),
+  fetchGameSources: (options) => invoke('catalog:sourceLists', options),
   importLocalManifest: (filePath) => invoke('catalog:importLocal', filePath),
   installCatalogEntry: (entry, destDir) => invoke('catalog:install', entry, destDir),
 

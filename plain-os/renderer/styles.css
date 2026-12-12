@@ -32,7 +32,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -283,6 +284,43 @@ input {
   margin-bottom: 0.5rem;
 }
 
+/* -------------------------------------------------------------- filtres catalogue */
+
+.catalog-controls {
+  display: grid;
+  grid-template-columns: minmax(16rem, 2fr) minmax(12rem, 1fr) auto;
+  align-items: end;
+  gap: 1rem;
+  max-width: 72rem;
+  margin: 1.2rem 0;
+}
+
+.catalog-controls .field {
+  margin: 0;
+}
+
+.field input[type="search"],
+.field select {
+  min-height: 3rem;
+  width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.7rem 1rem;
+  letter-spacing: 0.04rem;
+}
+
+.catalog-results {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.catalog-pagination {
+  align-items: center;
+}
+
 /* ------------------------------------------------------------------ paramètres */
 
 .settings {
@@ -480,6 +518,12 @@ input {
 @media (max-width: 900px) {
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  }
+  .catalog-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+  .catalog-results {
+    grid-column: 1 / -1;
   }
   .modal-box,
   .power-box {
