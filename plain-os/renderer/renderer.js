@@ -10,10 +10,11 @@
 const plain = window.plain;
 
 const TABS = [
-  { id: 'library', label: 'Bibliothèque' },
-  { id: 'catalog', label: 'Catalogue' },
-  { id: 'updates', label: 'Mises à jour' },
-  { id: 'settings', label: 'Paramètres' },
+  { id: 'catalog', label: 'Accueil', icon: '⌂' },
+  { id: 'browse', label: 'Parcourir', icon: '⌕' },
+  { id: 'library', label: 'Bibliothèque', icon: '▤' },
+  { id: 'updates', label: 'Mises à jour', icon: '↻' },
+  { id: 'settings', label: 'Paramètres', icon: '⚙' },
 ];
 
 const state = {
@@ -26,6 +27,8 @@ const state = {
   catalogSources: {},
   catalogPage: 1,
   catalogLoading: false,
+  featuredGameId: null,
+  featuredGame: null,
   focusedBeforeModal: null,
 };
 
@@ -118,6 +121,15 @@ function visibleFocusables() {
   });
 }
 
+function firstVisibleFocusable(root) {
+  if (!root) return null;
+  return $$('[data-focusable]', root).find((node) => {
+    if (node.disabled) return false;
+    const rect = node.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }) || null;
+}
+
 function currentFocus() {
   return $('.focus[data-focusable]', activeRoot()) || null;
 }
@@ -185,7 +197,12 @@ function activateFocused() {
   const cur = currentFocus();
   if (!cur) return;
   if (cur.tagName === 'INPUT' || cur.tagName === 'TEXTAREA') {
-    if (cur.type === 'checkbox') cur.click();
+    if (cur.id === 'catalog-search') {
+      showView('browse');
+      setFocus(cur);
+    } else if (cur.type === 'checkbox') {
+      cur.click();
+    }
     return;
   }
   cur.click();
@@ -253,12 +270,20 @@ function buildTabs() {
   const nav = $('#tabs');
   nav.innerHTML = '';
   for (const tab of TABS) {
-    const btn = el('button', {
-      class: 'btn',
-      dataset: { focusable: '', tab: tab.id },
-      text: tab.label,
-      onclick: () => showView(tab.id),
-    });
+    const btn = el(
+      'button',
+      {
+        class: tab.id === state.view ? 'nav-item active' : 'nav-item',
+        dataset: { focusable: '', tab: tab.id },
+        'aria-label': tab.label,
+        ...(tab.id === state.view ? { 'aria-current': 'page' } : {}),
+        onclick: () => showView(tab.id),
+      },
+      [
+        el('span', { class: 'nav-icon', text: tab.icon, 'aria-hidden': 'true' }),
+        el('span', { class: 'nav-label', text: tab.label }),
+      ]
+    );
     nav.appendChild(btn);
   }
 }
@@ -276,10 +301,22 @@ function showView(id) {
     viewNode.hidden = !active;
     viewNode.classList.toggle('active', active);
   }
+  for (const button of $$('#tabs [data-tab]')) {
+    const active = button.dataset.tab === id;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  const page = TABS.find((tab) => tab.id === id);
+  const pageLabel = $('#topbar-page-label');
+  if (pageLabel && page) pageLabel.textContent = page.label;
   const view = $(`.view[data-view="${id}"]`);
-  const first = view && view.querySelector('[data-focusable]');
+  const first = firstVisibleFocusable(view);
   if (first) setFocus(first);
-  if (id === 'catalog') ensureCatalogLoaded();
+  if (id === 'catalog' || id === 'browse') {
+    ensureCatalogLoaded();
+    if (id === 'catalog') renderCatalogHome();
+  }
   if (id === 'updates' && !state.updatesStarted) {
     state.updatesStarted = true;
     checkUpdates();
@@ -325,7 +362,165 @@ function renderGames() {
 }
 
 function setCatalogStatus(msg) {
-  $('#catalog-status').textContent = msg || '';
+  for (const status of $$('#catalog-status, #browse-catalog-status')) {
+    status.textContent = msg || '';
+  }
+}
+
+function createStoreCard(entry, onSelect) {
+  const art = entry.cover
+    ? el('img', { src: entry.cover, alt: '', loading: 'lazy' })
+    : el('div', { class: 'placeholder', text: (entry.title[0] || '?').toUpperCase() });
+  const sourceLabel = entry.ninogames ? 'NinoGames · installé' : (entry.source || 'Catalogue');
+  const meta = entry.version ? `${sourceLabel} · ${entry.version}` : sourceLabel;
+  return el(
+    'button',
+    {
+      class: 'store-card',
+      dataset: { focusable: '', gameId: entry.id },
+      'aria-label': `${entry.title} — ${meta}`,
+      onclick: onSelect,
+    },
+    [
+      el('div', { class: 'store-card-art' }, [art]),
+      el('span', { class: 'store-card-title', text: entry.title }),
+      el('span', { class: 'store-card-meta', text: meta }),
+    ]
+  );
+}
+
+function renderStoreRow(rowId, entries, onSelect, limit = 12) {
+  const row = $(`#${rowId}`);
+  if (!row) return;
+  row.innerHTML = '';
+  const visible = entries.slice(0, limit);
+  const section = row.closest('.store-section');
+  if (section && section.id !== 'home-nino-fallback') section.hidden = visible.length === 0;
+  for (const entry of visible) row.appendChild(createStoreCard(entry, () => onSelect(entry)));
+}
+
+function renderSidebarInstalled() {
+  const list = $('#sidebar-installed-list');
+  const count = $('#sidebar-installed-count');
+  if (!list) return;
+  list.innerHTML = '';
+  if (count) count.textContent = String(state.games.length);
+  for (const game of state.games.slice(0, 5)) {
+    const art = game.cover
+      ? el('img', { src: game.cover, alt: '', loading: 'lazy' })
+      : el('span', { class: 'sidebar-game-placeholder', text: (game.title[0] || '?').toUpperCase() });
+    list.appendChild(el('button', {
+      class: 'sidebar-game',
+      dataset: { focusable: '', gameId: game.id },
+      'aria-label': `Lancer ${game.title}`,
+      onclick: () => launchGame(game.id),
+    }, [art, el('span', { class: 'sidebar-game-title', text: game.title })]));
+  }
+  if (state.games.length > 5) {
+    list.appendChild(el('button', {
+      class: 'sidebar-game sidebar-game-more',
+      dataset: { focusable: '', action: 'open-library' },
+      text: `Voir les ${state.games.length} jeux`,
+    }));
+  }
+}
+
+function renderCatalogHome() {
+  const hero = $('#hero-title');
+  if (!hero) return;
+
+  const sourceGames = state.catalog.filter((entry) => ['steamrip', 'ankergames'].includes(catalogSourceKey(entry)));
+  const installedNino = state.games.filter((game) => game.ninogames);
+  const remoteSourceUnavailable = state.catalogTried && !state.catalogLoading &&
+    ['steamrip', 'ankergames'].some((sourceId) => {
+      const source = state.catalogSources[sourceId];
+      return !source || !(Number(source.count) > 0) || source.stale || source.partial || Boolean(source.error);
+    });
+  const useNinoFallback = remoteSourceUnavailable && installedNino.length > 0;
+  const fallbackSection = $('#home-nino-fallback');
+  if (fallbackSection) fallbackSection.hidden = !useNinoFallback;
+
+  const useInstalledFeature = useNinoFallback && sourceGames.length === 0;
+  let featured = useInstalledFeature
+    ? installedNino.find((game) => game.id === state.featuredGameId) || installedNino[0] || null
+    : state.catalog.find((entry) => entry.id === state.featuredGameId) ||
+      state.catalog.find((entry) => entry.cover) ||
+      state.catalog[0] || null;
+  if (!featured && useNinoFallback) {
+    featured = installedNino.find((game) => game.id === state.featuredGameId) || installedNino[0] || null;
+  }
+  state.featuredGame = featured;
+  if (featured) state.featuredGameId = featured.id;
+
+  const eyebrow = $('#hero-eyebrow');
+  const description = $('#hero-description');
+  const meta = $('#hero-meta');
+  const background = $('#hero-background');
+  const action = $('#featured-open');
+  const isInstalled = Boolean(featured && featured.ninogames);
+
+  if (eyebrow) eyebrow.textContent = isInstalled ? 'JEUX DÉJÀ INSTALLÉS · NINOGAMES' : featured ? (featured.source || 'FICHE DU CATALOGUE').toUpperCase() : 'CATALOGUE';
+  hero.textContent = featured ? featured.title : 'Explore les jeux';
+  if (description) {
+    description.textContent = isInstalled
+      ? 'Une ou plusieurs listes en ligne sont indisponibles ou partielles. Tu peux toujours lancer les jeux NinoGames déjà installés sur cet ordinateur.'
+      : featured
+        ? (featured.description || `Retrouve la fiche de ce jeu sur ${featured.source || 'la source du catalogue'}.`)
+        : 'Les listes SteamRIP et AnkerGames se chargeront ici dès qu’une connexion sera disponible.';
+  }
+  if (meta) {
+    meta.innerHTML = '';
+    if (featured) {
+      const source = isInstalled ? 'Déjà installé' : (featured.source || 'Catalogue');
+      meta.appendChild(el('span', { text: source }));
+      if (featured.version) meta.appendChild(el('span', { text: featured.version }));
+      if (!isInstalled && featured.kind === 'external') meta.appendChild(el('span', { text: 'Fiche web' }));
+    } else {
+      meta.appendChild(el('span', { text: 'Sources SteamRIP · AnkerGames' }));
+    }
+  }
+  if (background) {
+    background.innerHTML = '';
+    if (featured && featured.cover) background.appendChild(el('img', { src: featured.cover, alt: '', loading: 'eager' }));
+  }
+  if (action) {
+    action.hidden = !featured;
+    action.textContent = isInstalled ? 'Lancer le jeu' : featured && featured.kind === 'external' ? 'Ouvrir la fiche' : 'Voir le jeu';
+  }
+
+  const picks = $('#hero-picks');
+  if (picks) {
+    picks.innerHTML = '';
+    const candidates = state.catalog.slice(0, 4);
+    picks.hidden = isInstalled || candidates.length < 2;
+    for (const entry of candidates) {
+      const art = entry.cover
+        ? el('img', { src: entry.cover, alt: '', loading: 'lazy' })
+        : el('span', { text: entry.title });
+      picks.appendChild(el('button', {
+        class: `hero-pick${entry.id === state.featuredGameId ? ' active' : ''}`,
+        dataset: { focusable: '', gameId: entry.id },
+        'aria-label': `Mettre ${entry.title} à la une`,
+        onclick: () => {
+          state.featuredGameId = entry.id;
+          renderCatalogHome();
+        },
+      }, [art]));
+    }
+  }
+
+  const anker = state.catalog.filter((entry) => catalogSourceKey(entry) === 'ankergames');
+  const steamrip = state.catalog.filter((entry) => catalogSourceKey(entry) === 'steamrip');
+  const other = state.catalog.filter((entry) => catalogSourceKey(entry) === 'other');
+  renderStoreRow('home-anker-row', anker, (entry) => activateCatalogEntry(entry));
+  renderStoreRow('home-steamrip-row', steamrip, (entry) => activateCatalogEntry(entry));
+  renderStoreRow('home-other-row', other, (entry) => activateCatalogEntry(entry));
+  renderStoreRow('home-nino-row', useNinoFallback ? installedNino : [], (game) => launchGame(game.id));
+
+  const sourceFilter = $('#catalog-source-filter')?.value || 'all';
+  for (const chip of $$('.source-chip[data-source]')) {
+    chip.classList.toggle('active', chip.dataset.source === sourceFilter);
+  }
 }
 
 const CATALOG_PAGE_SIZE = 30;
@@ -594,6 +789,8 @@ async function refreshGames() {
   state.ninogamesLibraryMessage = ninoMessage;
   state.games = games;
   renderGames();
+  renderSidebarInstalled();
+  renderCatalogHome();
 }
 
 async function pickNinoGamesLibrary() {
@@ -712,6 +909,7 @@ async function refreshCatalog(url, force = false) {
   }
   if (state.catalogLoading) return;
   const target = url || state.settings.catalogUrl;
+  state.catalogTried = true;
   state.catalogLoading = true;
   state.catalogPage = 1;
   const refreshButton = $('[data-action="catalog-refresh"]');
@@ -739,6 +937,8 @@ async function refreshCatalog(url, force = false) {
   }
   state.catalog = Array.from(merged.values());
   renderCatalog();
+  const searchInput = $('#catalog-search');
+  if (searchInput) searchInput.placeholder = `Rechercher parmi ${state.catalog.length} jeux`;
 
   const statusParts = Object.values(state.catalogSources).map(describeSourceStatus).filter(Boolean);
   if (target) {
@@ -754,6 +954,7 @@ async function refreshCatalog(url, force = false) {
 
   state.catalogLoading = false;
   if (refreshButton) refreshButton.disabled = false;
+  renderCatalogHome();
 }
 
 async function importLocalManifest() {
@@ -767,8 +968,10 @@ async function importLocalManifest() {
   try {
     const manifest = await plain.importLocalManifest(filePath);
     state.catalog = manifest.games || [];
+    state.catalogPage = 1;
     setCatalogStatus(`${manifest.name || 'Catalogue local'} — ${state.catalog.length} jeu(x)`);
     renderCatalog();
+    renderCatalogHome();
   } catch (err) {
     setCatalogStatus(`Manifeste local invalide : ${err.message}`);
   }
@@ -916,6 +1119,10 @@ function bindCatalogFilters() {
   const search = $('#catalog-search');
   if (search) {
     search.addEventListener('input', () => {
+      if (state.view !== 'browse') {
+        showView('browse');
+        setFocus(search);
+      }
       state.catalogPage = 1;
       renderCatalog();
     });
@@ -933,7 +1140,7 @@ function bindGlobalActions() {
   document.addEventListener('click', (event) => {
     const actionNode = event.target.closest('[data-action]');
     if (actionNode) {
-      runAction(actionNode.dataset.action);
+      runAction(actionNode.dataset.action, actionNode);
       return;
     }
     const powerNode = event.target.closest('[data-power]');
@@ -945,6 +1152,17 @@ function bindGlobalActions() {
   document.addEventListener('keydown', (event) => {
     const tag = (event.target.tagName || '').toLowerCase();
     const inField = tag === 'input' || tag === 'textarea' || tag === 'select';
+    if (event.ctrlKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      setFocus($('#catalog-search'));
+      return;
+    }
+    if (event.key === 'Enter' && event.target.id === 'catalog-search') {
+      event.preventDefault();
+      showView('browse');
+      setFocus($('#catalog-search'));
+      return;
+    }
     switch (event.key) {
       case 'ArrowLeft':
         if (inField) return;
@@ -1005,7 +1223,7 @@ function bindGlobalActions() {
   });
 }
 
-function runAction(action) {
+function runAction(action, actionNode = null) {
   switch (action) {
     case 'add-game':
       addGameFlow();
@@ -1018,6 +1236,26 @@ function runAction(action) {
       break;
     case 'open-catalog':
       showView('catalog');
+      break;
+    case 'open-browse':
+      showView('browse');
+      break;
+    case 'open-library':
+      showView('library');
+      break;
+    case 'catalog-source': {
+      const sourceFilter = $('#catalog-source-filter');
+      if (sourceFilter) sourceFilter.value = (actionNode && actionNode.dataset.source) || 'all';
+      state.catalogPage = 1;
+      showView('browse');
+      renderCatalog();
+      break;
+    }
+    case 'featured-open':
+      if (state.featuredGame) {
+        if (state.featuredGame.ninogames) launchGame(state.featuredGame.id);
+        else activateCatalogEntry(state.featuredGame);
+      }
       break;
     case 'catalog-refresh':
       refreshCatalog(undefined, true);
@@ -1088,7 +1326,7 @@ function initializeShell() {
   startGamepadPoller();
 
   // Le catalogue est déjà visible dans le HTML ; son chargement attend les paramètres.
-  const firstCatalogAction = $('#view-catalog [data-focusable]');
+  const firstCatalogAction = firstVisibleFocusable($('#view-catalog'));
   if (firstCatalogAction) setFocus(firstCatalogAction);
 }
 

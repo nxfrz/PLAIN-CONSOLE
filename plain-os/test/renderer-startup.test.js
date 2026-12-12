@@ -35,3 +35,22 @@ test('le Catalogue distingue les fiches SteamRIP/AnkerGames des fichiers téléc
   assert.match(renderer, /Ouvrir la fiche web/);
   assert.match(renderer, /ne télécharge ni n’installe les jeux depuis ces fiches/);
 });
+
+test('la navigation Accueil, Parcourir et Bibliothèque est câblée', () => {
+  assert.match(renderer, /\{ id: 'catalog', label: 'Accueil'/);
+  assert.match(renderer, /\{ id: 'browse', label: 'Parcourir'/);
+  assert.match(html, /data-action="open-browse"/);
+  assert.match(html, /data-action="open-library"/);
+  assert.match(renderer, /case 'open-browse':\s*showView\('browse'\)/);
+  assert.match(renderer, /case 'open-library':\s*showView\('library'\)/);
+  assert.match(renderer, /search\.addEventListener\('input',[\s\S]*?showView\('browse'\)/);
+});
+
+test('la solution de repli NinoGames lance uniquement les jeux déjà installés', () => {
+  assert.match(html, /id="home-nino-fallback" hidden/);
+  assert.match(html, /leurs fichiers restent inchangés/);
+  assert.match(renderer, /state\.games\.filter\(\(game\) => game\.ninogames\)/);
+  assert.match(renderer, /source\.stale \|\| source\.partial/);
+  assert.match(renderer, /if \(state\.featuredGame\.ninogames\) launchGame\(state\.featuredGame\.id\)/);
+  assert.match(renderer, /renderStoreRow\('home-nino-row', useNinoFallback \? installedNino : \[\]/);
+});

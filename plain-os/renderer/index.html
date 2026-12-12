@@ -10,13 +10,37 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header id="topbar">
+  <aside id="sidebar" aria-label="Navigation Plain OS">
     <div class="brand">
-      <img src="assets/logo-mark.png" alt="Plain OS" width="44" height="44" />
+      <img src="assets/logo-mark.png" alt="" width="40" height="40" />
       <span class="brand-name">PLAIN OS</span>
     </div>
     <nav id="tabs" aria-label="Sections"></nav>
-    <div id="clock" aria-hidden="true">--:--</div>
+    <div class="sidebar-divider"></div>
+    <section class="sidebar-installed" aria-label="Jeux installés">
+      <div class="sidebar-installed-heading">
+        <span>Installés</span>
+        <span id="sidebar-installed-count">0</span>
+      </div>
+      <div id="sidebar-installed-list"></div>
+    </section>
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-footer">
+      <span id="sidebar-version">Plain OS</span>
+    </div>
+  </aside>
+
+  <header id="topbar">
+    <div id="topbar-page-label" class="topbar-page-label">Accueil</div>
+    <label class="searchbox" aria-label="Rechercher un jeu">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input id="catalog-search" data-focusable type="search" autocomplete="off" placeholder="Rechercher parmi les jeux" />
+      <kbd>Ctrl K</kbd>
+    </label>
+    <div class="topbar-right">
+      <button class="icon-button" data-focusable data-action="catalog-refresh" aria-label="Actualiser les sources" title="Actualiser les sources">⟳</button>
+      <div id="clock" aria-hidden="true">--:--</div>
+    </div>
   </header>
 
   <main id="main">
@@ -35,39 +59,95 @@
       </div>
     </section>
 
-    <!-- ------------------------------------------------------------ Catalogue -->
+    <!-- ----------------------------------------------------------- Accueil store -->
     <section class="view active" id="view-catalog" data-view="catalog">
-      <h1 class="view-title">Catalogue des jeux</h1>
-      <p class="hint">
-        Listes SteamRIP et AnkerGames. Les cartes ouvrent leurs fiches web — pas des liens directs vers des fichiers ; Plain OS ne télécharge ni n’installe les jeux de ces sources. Vous pouvez aussi importer un manifeste JSON personnel.
-      </p>
+      <section class="hero" aria-label="Sélection du catalogue">
+        <div class="hero-background" id="hero-background" aria-hidden="true"></div>
+        <div class="hero-shade" aria-hidden="true"></div>
+        <div class="hero-content">
+          <p id="hero-eyebrow" class="eyebrow">SÉLECTION DU CATALOGUE</p>
+          <h1 id="hero-title">Découvre les jeux</h1>
+          <p id="hero-description" class="hero-description">Les fiches SteamRIP et AnkerGames apparaîtront ici après le chargement.</p>
+          <div id="hero-meta" class="hero-meta"></div>
+          <div class="hero-actions">
+            <button id="featured-open" class="btn btn-primary" data-focusable data-action="featured-open" hidden>Ouvrir la fiche</button>
+            <button class="btn btn-secondary" data-focusable data-action="open-browse">Parcourir les jeux</button>
+          </div>
+        </div>
+        <div id="hero-picks" class="hero-picks" aria-label="Sélectionner une fiche"></div>
+      </section>
+
       <p id="startup-status" class="hint" aria-live="polite" hidden></p>
-      <div class="actions">
-        <button class="btn" data-focusable data-action="catalog-refresh">Actualiser les sources</button>
-        <button class="btn btn-ghost" data-focusable data-action="catalog-pick">Choisir un manifeste local…</button>
+      <div id="catalog-status" class="store-status" aria-live="polite"></div>
+
+      <div class="source-chips" aria-label="Sources du catalogue">
+        <button class="source-chip active" data-focusable data-action="catalog-source" data-source="all">Tous les jeux</button>
+        <button class="source-chip" data-focusable data-action="catalog-source" data-source="ankergames">AnkerGames</button>
+        <button class="source-chip" data-focusable data-action="catalog-source" data-source="steamrip">SteamRIP</button>
+        <button class="source-chip" data-focusable data-action="open-library">Installés</button>
       </div>
-      <div class="catalog-controls">
-        <label class="field">
-          <span>Rechercher un jeu</span>
-          <input id="catalog-search" data-focusable type="search" autocomplete="off" placeholder="Titre ou source" />
-        </label>
+
+      <section class="store-section" id="home-anker-section">
+        <div class="store-section-heading">
+          <div><p class="eyebrow">FICHES WEB</p><h2>AnkerGames</h2></div>
+          <button class="text-button" data-focusable data-action="catalog-source" data-source="ankergames">Tout voir <span aria-hidden="true">›</span></button>
+        </div>
+        <div id="home-anker-row" class="store-row" role="list"></div>
+      </section>
+
+      <section class="store-section" id="home-steamrip-section">
+        <div class="store-section-heading">
+          <div><p class="eyebrow">INDEX A–Z</p><h2>SteamRIP</h2></div>
+          <button class="text-button" data-focusable data-action="catalog-source" data-source="steamrip">Tout voir <span aria-hidden="true">›</span></button>
+        </div>
+        <div id="home-steamrip-row" class="store-row" role="list"></div>
+      </section>
+
+      <section class="store-section" id="home-other-section" hidden>
+        <div class="store-section-heading">
+          <div><p class="eyebrow">MANIFESTES PERSONNELS</p><h2>Autres catalogues</h2></div>
+          <button class="text-button" data-focusable data-action="open-browse">Tout voir <span aria-hidden="true">›</span></button>
+        </div>
+        <div id="home-other-row" class="store-row" role="list"></div>
+      </section>
+
+      <section class="store-section fallback-section" id="home-nino-fallback" hidden>
+        <div class="store-section-heading">
+          <div><p class="eyebrow">SOLUTION DE REPLI LOCALE</p><h2>Vos jeux installés NinoGames</h2></div>
+          <button class="text-button" data-focusable data-action="open-library">Ouvrir la bibliothèque <span aria-hidden="true">›</span></button>
+        </div>
+        <p class="hint">Une ou plusieurs listes en ligne sont indisponibles ou partielles. Ces jeux sont déjà installés sur cet ordinateur; leurs fichiers restent inchangés.</p>
+        <div id="home-nino-row" class="store-row" role="list"></div>
+      </section>
+
+      <p class="catalog-disclaimer">Les cartes SteamRIP et AnkerGames ouvrent des fiches web, pas des fichiers de jeu. Plain OS ne télécharge ni n’installe les jeux de ces sources.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------- Parcourir -->
+    <section class="view" id="view-browse" data-view="browse" hidden>
+      <div class="page-heading">
+        <div><p class="eyebrow">CATALOGUE EN LIGNE</p><h1 class="view-title">Parcourir les jeux</h1></div>
+        <p id="catalog-results" class="catalog-results" aria-live="polite">0 résultat(s)</p>
+      </div>
+      <div class="browse-tools">
         <label class="field">
           <span>Source</span>
           <select id="catalog-source-filter" data-focusable>
             <option value="all">Toutes les sources</option>
             <option value="steamrip">SteamRIP</option>
             <option value="ankergames">AnkerGames</option>
-            <option value="other">Autres catalogues</option>
+            <option value="other">Autres catalogues JSON</option>
           </select>
         </label>
-        <p id="catalog-results" class="catalog-results" aria-live="polite">0 résultat(s)</p>
+        <button class="btn btn-secondary" data-focusable data-action="catalog-refresh">Actualiser les sources</button>
+        <button class="btn btn-secondary" data-focusable data-action="catalog-pick">Importer un manifeste…</button>
       </div>
-      <div id="catalog-status" class="hint" aria-live="polite"></div>
+      <div id="browse-catalog-status" class="store-status" aria-live="polite"></div>
       <div id="catalog" class="grid" role="list"></div>
       <div id="catalog-pagination" class="actions catalog-pagination" hidden>
-        <button id="catalog-prev" class="btn btn-ghost" data-focusable data-action="catalog-prev" disabled>Précédent</button>
+        <button id="catalog-prev" class="btn btn-secondary" data-focusable data-action="catalog-prev" disabled>Précédent</button>
         <span id="catalog-page-status" class="hint">Page 1 / 1</span>
-        <button id="catalog-next" class="btn btn-ghost" data-focusable data-action="catalog-next" disabled>Suivant</button>
+        <button id="catalog-next" class="btn btn-secondary" data-focusable data-action="catalog-next" disabled>Suivant</button>
       </div>
     </section>
 
