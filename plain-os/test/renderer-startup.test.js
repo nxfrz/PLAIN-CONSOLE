@@ -32,6 +32,8 @@ test('le Catalogue distingue les fiches SteamRIP/AnkerGames des fichiers téléc
   assert.match(html, /id="catalog-search"/);
   assert.match(html, /id="catalog-source-filter"/);
   assert.match(main, /catalog:sourceLists/);
+  assert.match(main, /createElectronNetFetch\(net\)/);
+  assert.match(main, /fetch: fetchGameSourcePage/);
   assert.match(renderer, /entry\.kind === 'external'/);
   assert.match(renderer, /Ouvrir la fiche web/);
   assert.match(renderer, /ne télécharge ni n’installe les jeux depuis ces fiches/);

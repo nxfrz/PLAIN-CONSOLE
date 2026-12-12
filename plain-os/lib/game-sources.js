@@ -300,6 +300,157 @@ async function writeSourceCache(sourceId, cacheFilePath, record) {
   }
 }
 
+function createElectronNetFetch(netModule) {
+  if (!netModule || typeof netModule.request !== 'function') {
+    throw new TypeError('net.request indisponible dans cet environnement');
+  }
+
+  return (targetUrl, options = {}) => new Promise((resolve, reject) => {
+    const signal = options.signal;
+    const maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0
+      ? options.maxBytes
+      : MAX_RESPONSE_BYTES;
+    let request = null;
+    let settled = false;
+    let redirectCount = 0;
+    let currentUrl = String(targetUrl);
+
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
+    const settle = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback(value);
+    };
+    const makeAbortError = () => {
+      const error = new Error('La requête réseau a été annulée');
+      error.name = 'AbortError';
+      return error;
+    };
+    const onAbort = () => {
+      settle(reject, makeAbortError());
+      try {
+        request?.abort();
+      } catch {
+        // Le rejet ci-dessus reste prioritaire si Electron a déjà fermé la requête.
+      }
+    };
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+
+    try {
+      request = netModule.request({
+        url: currentUrl,
+        method: options.method || 'GET',
+        headers: options.headers || {},
+        redirect: 'manual',
+      });
+    } catch (error) {
+      settle(reject, error);
+      return;
+    }
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+    }
+
+    request.on('redirect', (_statusCode, _method, redirectUrl) => {
+      if (settled) return;
+      if (redirectCount >= MAX_REDIRECTS) {
+        settle(reject, new Error('Trop de redirections depuis la source'));
+        try {
+          request.abort();
+        } catch {
+          // Ignorer la fermeture d’une requête déjà annulée.
+        }
+        return;
+      }
+      const nextUrl = safeSourceUrl(options.sourceId, redirectUrl, currentUrl);
+      if (!nextUrl) {
+        settle(reject, new Error('Redirection vers un domaine non autorisé'));
+        try {
+          request.abort();
+        } catch {
+          // Ignorer la fermeture d’une requête déjà annulée.
+        }
+        return;
+      }
+      redirectCount += 1;
+      currentUrl = nextUrl;
+      try {
+        request.followRedirect();
+      } catch (error) {
+        settle(reject, error);
+      }
+    });
+
+    request.on('response', (incoming) => {
+      if (settled) return;
+      const status = Number(incoming.statusCode) || 0;
+      const headers = new Map();
+      for (const [name, rawValue] of Object.entries(incoming.headers || {})) {
+        const value = Array.isArray(rawValue) ? rawValue.join(', ') : rawValue;
+        headers.set(name.toLowerCase(), String(value));
+      }
+      const contentLength = Number(headers.get('content-length'));
+      if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+        settle(reject, new Error('La page source dépasse la taille maximale autorisée'));
+        try {
+          request.abort();
+        } catch {
+          // Ignorer la fermeture d’une réponse déjà terminée.
+        }
+        return;
+      }
+
+      const chunks = [];
+      let byteLength = 0;
+      incoming.on('data', (chunk) => {
+        if (settled) return;
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        byteLength += buffer.length;
+        if (byteLength > maxBytes) {
+          settle(reject, new Error('La page source dépasse la taille maximale autorisée'));
+          try {
+            request.abort();
+          } catch {
+            // Ignorer la fermeture d’une réponse déjà terminée.
+          }
+          return;
+        }
+        chunks.push(buffer);
+      });
+      incoming.on('end', () => {
+        if (settled) return;
+        const body = Buffer.concat(chunks).toString('utf8');
+        settle(resolve, {
+          status,
+          ok: status >= 200 && status < 300,
+          headers: { get: (name) => headers.get(String(name).toLowerCase()) || null },
+          text: async () => body,
+        });
+      });
+      incoming.on('error', (error) => settle(reject, error));
+    });
+
+    request.on('error', (error) => {
+      settle(reject, signal?.aborted ? makeAbortError() : error);
+    });
+    try {
+      request.end();
+    } catch (error) {
+      settle(reject, error);
+    }
+  });
+}
+
 async function readResponseText(response, maxBytes) {
   const contentLength = Number(response.headers && response.headers.get('content-length'));
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
@@ -343,10 +494,11 @@ async function fetchHtml(sourceId, targetUrl, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs || DEFAULT_TIMEOUT_MS);
   const headers = {
-    accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8',
-    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
   };
+  const maxResponseBytes = options.maxResponseBytes || MAX_RESPONSE_BYTES;
 
   try {
     let response = null;
@@ -355,6 +507,8 @@ async function fetchHtml(sourceId, targetUrl, options = {}) {
         signal: controller.signal,
         redirect: 'manual',
         headers,
+        maxBytes: maxResponseBytes,
+        sourceId,
       });
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
       const location = response.headers && response.headers.get('location');
@@ -367,7 +521,7 @@ async function fetchHtml(sourceId, targetUrl, options = {}) {
     if (!response || !response.ok) {
       throw new Error(`HTTP ${response ? response.status : 'inconnu'} pour la liste ${SOURCES[sourceId].label}`);
     }
-    return await readResponseText(response, options.maxResponseBytes || MAX_RESPONSE_BYTES);
+    return await readResponseText(response, maxResponseBytes);
   } catch (error) {
     if (error && error.name === 'AbortError') {
       throw new Error(`Délai dépassé pour ${SOURCES[sourceId].label}`);
@@ -558,6 +712,7 @@ module.exports = {
   safeSourceUrl,
   parseSteamRipList,
   parseAnkerGamesPage,
+  createElectronNetFetch,
   fetchHtml,
   fetchSteamRipList,
   fetchAnkerGamesList,

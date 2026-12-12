@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { EventEmitter } = require('node:events');
 const gameSources = require('../lib/game-sources');
 const { tempDir } = require('./helpers');
 
@@ -156,4 +157,122 @@ test('fetchHtml refuses a redirect outside the source allowlist', async () => {
     }),
     /domaine non autorisé/
   );
+});
+
+test('fetchHtml uses Electron net.request with the same browser headers as NinoGames', async () => {
+  const body = '<li class="az-list-item"><a href="/sample-game/">Sample Game</a></li>';
+  const calls = [];
+  const netModule = {
+    request(options) {
+      calls.push(options);
+      const request = new EventEmitter();
+      request.abort = () => {};
+      request.end = () => {
+        const incoming = new EventEmitter();
+        incoming.statusCode = 200;
+        incoming.headers = {
+          'content-length': String(Buffer.byteLength(body)),
+          'content-type': 'text/html; charset=utf-8',
+        };
+        process.nextTick(() => {
+          request.emit('response', incoming);
+          incoming.emit('data', Buffer.from(body));
+          incoming.emit('end');
+        });
+      };
+      return request;
+    },
+  };
+  const electronFetch = gameSources.createElectronNetFetch(netModule);
+  const html = await gameSources.fetchHtml(
+    'steamrip',
+    'https://steamrip.com/games-list-page/',
+    { fetch: electronFetch, timeoutMs: 1000 }
+  );
+
+  assert.equal(html, body);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://steamrip.com/games-list-page/');
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[0].redirect, 'manual');
+  assert.match(calls[0].headers['User-Agent'], /Chrome\/124/);
+  assert.equal(calls[0].headers['Accept-Language'], 'en-US,en;q=0.9');
+});
+
+test('Electron net fetch rejects redirects outside the selected game source', async () => {
+  let aborted = false;
+  let followed = false;
+  const netModule = {
+    request() {
+      const request = new EventEmitter();
+      request.abort = () => { aborted = true; };
+      request.followRedirect = () => { followed = true; };
+      request.end = () => {
+        process.nextTick(() => request.emit(
+          'redirect',
+          302,
+          'GET',
+          'https://example.org/elsewhere',
+          {}
+        ));
+      };
+      return request;
+    },
+  };
+
+  await assert.rejects(
+    () => gameSources.fetchHtml('steamrip', 'https://steamrip.com/games-list-page/', {
+      fetch: gameSources.createElectronNetFetch(netModule),
+      timeoutMs: 1000,
+    }),
+    /domaine non autorisé/
+  );
+  assert.equal(aborted, true);
+  assert.equal(followed, false);
+});
+
+test('Electron net fetch enforces response limits and aborts cancelled requests', async () => {
+  let sizeLimitRequestAborted = false;
+  const oversizedBody = 'too large';
+  const sizeLimitedNet = {
+    request() {
+      const request = new EventEmitter();
+      request.abort = () => { sizeLimitRequestAborted = true; };
+      request.end = () => {
+        const incoming = new EventEmitter();
+        incoming.statusCode = 200;
+        incoming.headers = { 'content-length': String(Buffer.byteLength(oversizedBody)) };
+        process.nextTick(() => request.emit('response', incoming));
+      };
+      return request;
+    },
+  };
+  const sizeLimitedFetch = gameSources.createElectronNetFetch(sizeLimitedNet);
+  await assert.rejects(
+    () => gameSources.fetchHtml('steamrip', 'https://steamrip.com/games-list-page/', {
+      fetch: sizeLimitedFetch,
+      maxResponseBytes: 4,
+      timeoutMs: 1000,
+    }),
+    /taille maximale autorisée/
+  );
+  assert.equal(sizeLimitRequestAborted, true);
+
+  let cancelledRequestAborted = false;
+  const cancellableNet = {
+    request() {
+      const request = new EventEmitter();
+      request.abort = () => { cancelledRequestAborted = true; };
+      request.end = () => {};
+      return request;
+    },
+  };
+  const controller = new AbortController();
+  const pending = gameSources.createElectronNetFetch(cancellableNet)(
+    'https://steamrip.com/games-list-page/',
+    { signal: controller.signal }
+  );
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(cancelledRequestAborted, true);
 });

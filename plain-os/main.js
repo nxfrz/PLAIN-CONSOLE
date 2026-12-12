@@ -9,7 +9,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker, net } = require('electron');
 
 // Répertoire de données : sur l'ISO live on force /home/plain/.plain-os.
 if (process.env.PLAIN_OS_LIVE === '1') {
@@ -25,6 +25,9 @@ const store = require('./lib/store');
 const launcher = require('./lib/launcher');
 const catalog = require('./lib/catalog');
 const gameSources = require('./lib/game-sources');
+// Même transport de pages que NinoGames : la pile réseau Chromium d’Electron
+// via net.request, plutôt que le fetch Node isolé du moteur Chromium.
+const fetchGameSourcePage = gameSources.createElectronNetFetch(net);
 const updater = require('./lib/updater');
 const { watchDevelopmentFiles } = require('./lib/dev-watcher');
 const ninogames = require('./lib/ninogames');
@@ -318,6 +321,7 @@ ipcMain.handle('catalog:sourceLists', async (_e, options) => {
   return gameSources.fetchGameSources({
     cacheDir: path.join(store.dataDir(), 'game-catalog-cache'),
     force: Boolean(options && options.force),
+    fetch: fetchGameSourcePage,
   });
 });
 
