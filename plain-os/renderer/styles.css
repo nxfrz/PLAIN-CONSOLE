@@ -1,0 +1,474 @@
+/* Plain OS — thème noir et blanc, interface 10-foot (téléviseur). */
+
+:root {
+  --bg: #000000;
+  --fg: #ffffff;
+  --muted: #9a9a9a;
+  --line: #ffffff;
+  --accent: #ffffff;
+  --danger: #ffffff;
+  --radius: 10px;
+  --pad: 24px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  /* Base fluide : lisible de loin, adaptée à la taille de l'écran. */
+  font-size: clamp(15px, 1.05vw, 30px);
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", monospace;
+  cursor: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+/* ------------------------------------------------------------------ topbar */
+
+#topbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 5.2rem;
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0 var(--pad);
+  border-bottom: 2px solid var(--line);
+  background: var(--bg);
+  z-index: 20;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.brand-name {
+  font-weight: 700;
+  letter-spacing: 0.28rem;
+  font-size: 1.1rem;
+}
+
+#tabs {
+  display: flex;
+  gap: 0.6rem;
+  flex: 1;
+}
+
+#clock {
+  font-size: 1.4rem;
+  letter-spacing: 0.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- navigation */
+
+#main {
+  position: fixed;
+  inset: 5.2rem 0 0 0;
+  overflow-y: auto;
+  padding: var(--pad);
+}
+
+.view {
+  display: none;
+}
+
+.view.active {
+  display: block;
+}
+
+.view-title {
+  margin: 0 0 1rem;
+  font-size: 1.8rem;
+  letter-spacing: 0.2rem;
+  text-transform: uppercase;
+}
+
+.hint {
+  color: var(--muted);
+  max-width: 70ch;
+  line-height: 1.5;
+}
+
+.empty {
+  color: var(--muted);
+  border: 2px dashed var(--muted);
+  padding: 2rem;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1.4rem 0;
+}
+
+/* ------------------------------------------------------------------- boutons */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.2rem;
+  padding: 0.6rem 1.4rem;
+  background: var(--bg);
+  color: var(--fg);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  letter-spacing: 0.12rem;
+  text-transform: uppercase;
+  font-size: 0.95rem;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
+}
+
+.btn-ghost {
+  border-color: var(--muted);
+  color: var(--muted);
+}
+
+.btn-danger {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+
+/* État « focalisé » (clavier ou manette). */
+[data-focusable].focus,
+[data-focusable]:focus {
+  outline: none;
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+  transform: scale(1.04);
+}
+
+[data-focusable].focus.btn-ghost,
+[data-focusable]:focus.btn-ghost {
+  color: var(--bg);
+  border-color: var(--accent);
+}
+
+/* --------------------------------------------------------------------- grille */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1.2rem;
+  margin-top: 1rem;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 14rem;
+  padding: 1rem;
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  text-align: left;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
+}
+
+.tile-cover {
+  flex: 1;
+  min-height: 8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.tile-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: grayscale(1) contrast(1.1);
+}
+
+.tile-cover .placeholder {
+  font-size: 2.6rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.tile-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.04rem;
+  line-height: 1.2;
+}
+
+.tile-meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.08rem;
+  text-transform: uppercase;
+}
+
+.tile.focus .tile-meta,
+.tile:focus .tile-meta {
+  color: var(--bg);
+}
+
+.tile.focus,
+.tile:focus {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+}
+
+.tile.focus .tile-cover,
+.tile:focus .tile-cover {
+  border-color: var(--bg);
+}
+
+/* -------------------------------------------------------------------- cartes */
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1rem;
+  max-width: 60rem;
+}
+
+.card {
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.2rem 1.4rem;
+}
+
+.card h3 {
+  margin: 0 0 0.4rem;
+  letter-spacing: 0.12rem;
+  text-transform: uppercase;
+}
+
+.card p {
+  margin: 0.3rem 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.card .tag {
+  display: inline-block;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  padding: 0.1rem 0.7rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.1rem;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+
+/* ------------------------------------------------------------------ paramètres */
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 60rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  letter-spacing: 0.08rem;
+}
+
+.field-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.field input[type="text"] {
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.7rem 1rem;
+  letter-spacing: 0.04rem;
+}
+
+.field input[type="checkbox"] {
+  width: 1.6rem;
+  height: 1.6rem;
+  accent-color: var(--fg);
+}
+
+/* L'attribut hidden doit prévaloir sur les styles display des composants. */
+[hidden] {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------ surcouches */
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.82);
+}
+
+#overlay[hidden],
+#modal[hidden],
+#power-menu[hidden],
+#toast[hidden] {
+  display: none;
+}
+
+.overlay-box {
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  padding: 2rem 2.6rem;
+  text-align: center;
+  background: var(--bg);
+}
+
+.overlay-title {
+  font-size: 1.5rem;
+  letter-spacing: 0.12rem;
+  text-transform: uppercase;
+}
+
+.overlay-msg {
+  margin-top: 0.6rem;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------------- modal */
+
+#modal,
+#power-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.modal-box,
+.power-box {
+  min-width: 34rem;
+  max-width: 60rem;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: 1.8rem 2rem;
+}
+
+.modal-box h2,
+.power-box h2 {
+  margin: 0 0 1rem;
+  letter-spacing: 0.15rem;
+  text-transform: uppercase;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-top: 1.4rem;
+}
+
+.modal-input {
+  width: 100%;
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.7rem 1rem;
+  letter-spacing: 0.04rem;
+}
+
+.modal-hint {
+  color: var(--muted);
+  margin-top: 0.6rem;
+  line-height: 1.5;
+}
+
+.power-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+/* ---------------------------------------------------------------------- toast */
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 2rem;
+  transform: translateX(-50%);
+  z-index: 70;
+  background: var(--fg);
+  color: var(--bg);
+  padding: 0.8rem 1.4rem;
+  border-radius: var(--radius);
+  letter-spacing: 0.08rem;
+  text-transform: uppercase;
+  font-size: 0.9rem;
+}
+
+/* -------------------------------------------------------------------- diverse */
+
+.kbd {
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  padding: 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.progress {
+  height: 0.6rem;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 0.8rem;
+}
+
+.progress > div {
+  height: 100%;
+  width: 0;
+  background: var(--fg);
+  transition: width 0.2s linear;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  }
+  .modal-box,
+  .power-box {
+    min-width: 0;
+    width: calc(100% - 3rem);
+  }
+}

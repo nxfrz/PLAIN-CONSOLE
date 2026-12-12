@@ -1,0 +1,19 @@
+# Node / Electron
+node_modules/
+dist/
+release/
+plain-os/release/
+*.log
+
+# Builds live-build (très lourd, jamais dans git)
+build/cache/
+build/chroot/
+build/config/includes.chroot/
+build/staging/
+build/binary/
+build/bootstrap/
+*.iso
+
+# Données locales / tests
+.tmp/
+coverage/

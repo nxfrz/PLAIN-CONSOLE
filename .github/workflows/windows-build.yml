@@ -1,0 +1,67 @@
+name: Windows executables
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["plain-os-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows:
+    name: Build Windows x64 installer and portable app
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: plain-os
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: plain-os/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Package Windows executables
+        run: npm run dist:win
+
+      - name: Upload .exe files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plain-OS-Windows-${{ github.sha }}
+          path: plain-os/release/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Attach installers to GitHub release
+    if: startsWith(github.ref, 'refs/tags/plain-os-v')
+    needs: package-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: Plain-OS-Windows-${{ github.sha }}
+          path: release
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.exe
+          generate_release_notes: true

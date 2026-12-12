@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plain OS</title>
+  <link rel="icon" href="assets/logo-mark.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">
+      <img src="assets/logo-mark.png" alt="Plain OS" width="44" height="44" />
+      <span class="brand-name">PLAIN OS</span>
+    </div>
+    <nav id="tabs" aria-label="Sections"></nav>
+    <div id="clock" aria-hidden="true">--:--</div>
+  </header>
+
+  <main id="main">
+    <!-- ---------------------------------------------------------- Bibliothèque -->
+    <section class="view" id="view-library" data-view="library" hidden>
+      <h1 class="view-title">Bibliothèque</h1>
+      <div id="games" class="grid" role="list"></div>
+      <p id="library-empty" class="empty" hidden>
+        Aucun jeu. Utilisez « Ajouter un jeu » ou l'onglet Catalogue.
+      </p>
+      <div class="actions">
+        <button class="btn" data-focusable data-action="add-game">Ajouter un jeu</button>
+        <button class="btn btn-ghost" data-focusable data-action="open-catalog">Catalogue</button>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ Catalogue -->
+    <section class="view active" id="view-catalog" data-view="catalog">
+      <h1 class="view-title">Catalogue (prototype)</h1>
+      <p class="hint">
+        Le manifeste distant est vide par défaut. Importez votre propre catalogue
+        JSON ; aucun jeu NinoGames n'est fourni ni téléchargé automatiquement.
+      </p>
+      <p id="startup-status" class="hint" aria-live="polite" hidden></p>
+      <div class="actions">
+        <button class="btn" data-focusable data-action="catalog-refresh">Actualiser</button>
+        <button class="btn btn-ghost" data-focusable data-action="catalog-pick">Choisir un manifeste local…</button>
+      </div>
+      <div id="catalog-status" class="hint" aria-live="polite"></div>
+      <div id="catalog" class="grid" role="list"></div>
+    </section>
+
+    <!-- -------------------------------------------------------- Mises à jour -->
+    <section class="view" id="view-updates" data-view="updates" hidden>
+      <h1 class="view-title">Mises à jour</h1>
+      <div class="actions">
+        <button class="btn" data-focusable data-action="updates-check">Vérifier</button>
+      </div>
+      <div id="updates-status" class="hint" aria-live="polite"></div>
+      <div id="updates-list" class="cards"></div>
+    </section>
+
+    <!-- ---------------------------------------------------------- Paramètres -->
+    <section class="view" id="view-settings" data-view="settings" hidden>
+      <h1 class="view-title">Paramètres</h1>
+      <div class="settings">
+        <label class="field">
+          <span>URL du catalogue</span>
+          <input data-focusable data-setting="catalogUrl" type="text" />
+        </label>
+        <label class="field">
+          <span>URL de version Plain OS</span>
+          <input data-focusable data-setting="updateUrl" type="text" />
+        </label>
+        <label class="field">
+          <span>Dépôt NinoGames (suivi de version)</span>
+          <input data-focusable data-setting="ninogamesRepo" type="text" />
+        </label>
+        <label class="field">
+          <span>Dossier des jeux</span>
+          <input data-focusable data-setting="gamesDir" type="text" />
+        </label>
+      </div>
+      <div class="actions">
+        <button class="btn" data-focusable data-action="add-game">Ajouter un jeu</button>
+        <button class="btn btn-ghost" data-focusable data-action="open-power">Éteindre…</button>
+      </div>
+      <p class="hint" id="settings-version"></p>
+    </section>
+  </main>
+
+  <!-- ------------------------------------------------------------- Surcouches -->
+  <div id="overlay" hidden>
+    <div class="overlay-box">
+      <div class="overlay-title" id="overlay-title">Lancement…</div>
+      <div class="overlay-msg" id="overlay-msg"></div>
+    </div>
+  </div>
+
+  <div id="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <h2 id="modal-title">Titre</h2>
+      <div id="modal-body"></div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <div id="power-menu" hidden>
+    <div class="power-box">
+      <h2>Alimentation</h2>
+      <button class="btn" data-focusable data-power="restart-ui">Redémarrer l'interface</button>
+      <button class="btn" data-focusable data-power="quit">Quitter l'interface</button>
+      <button class="btn" data-focusable data-power="reboot">Redémarrer le PC</button>
+      <button class="btn btn-danger" data-focusable data-power="poweroff">Éteindre le PC</button>
+      <button class="btn btn-ghost" data-focusable data-action="close-power">Annuler</button>
+    </div>
+  </div>
+
+  <div id="toast" hidden></div>
+
+  <script src="../lib/gamepad.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
