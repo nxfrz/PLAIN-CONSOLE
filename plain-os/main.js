@@ -42,6 +42,7 @@ function createWindow() {
     kiosk: true,
     fullscreen: true,
     autoHideMenuBar: true,
+    icon: path.join(__dirname, 'renderer', 'assets', 'logo-mark.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -92,7 +93,10 @@ ipcMain.handle('app:launch', async (_e, id) => {
   const game = await store.getGame(id);
   if (!game) throw new Error(`Jeu introuvable: ${id}`);
   try {
-    const accessMode = game.kind === 'appimage' ? fs.constants.R_OK : fs.constants.X_OK;
+    if (game.kind === 'windows' && process.platform !== 'win32') {
+      throw new Error('Les exécutables Windows ne se lancent que dans la version Windows de Plain OS.');
+    }
+    const accessMode = ['appimage', 'windows'].includes(game.kind) ? fs.constants.R_OK : fs.constants.X_OK;
     await fs.promises.access(game.path, accessMode);
     const { pid, child, resolved } = launcher.launch(game);
     let launchedAt = null;
@@ -142,15 +146,26 @@ ipcMain.handle('app:launch', async (_e, id) => {
 });
 
 ipcMain.handle('app:pickFile', async (_e, opts = {}) => {
-  const kind = opts.kind === 'appimage' ? 'appimage' : 'linux';
-  const filters =
-    kind === 'appimage'
-      ? [{ name: 'AppImage', extensions: ['AppImage', 'appimage'] }, { name: 'Tous', extensions: ['*'] }]
+  const requested = opts.kind || 'auto';
+  const kind = requested === 'appimage'
+    ? 'appimage'
+    : requested === 'windows' || (requested === 'auto' && process.platform === 'win32')
+      ? 'windows'
+      : 'linux';
+  const filters = kind === 'appimage'
+    ? [{ name: 'AppImage', extensions: ['AppImage', 'appimage'] }, { name: 'Tous', extensions: ['*'] }]
+    : kind === 'windows'
+      ? [{ name: 'Applications Windows', extensions: ['exe'] }, { name: 'Tous', extensions: ['*'] }]
       : [{ name: 'Exécutables Linux', extensions: ['*'] }];
+  const title = kind === 'appimage'
+    ? 'Choisir un AppImage'
+    : kind === 'windows'
+      ? 'Choisir une application Windows (.exe)'
+      : 'Choisir un programme Linux';
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile'],
     filters,
-    title: kind === 'appimage' ? 'Choisir un AppImage' : 'Choisir un programme Linux',
+    title,
   });
   if (result.canceled || !result.filePaths.length) return null;
   return result.filePaths[0];
@@ -162,6 +177,7 @@ ipcMain.handle('app:info', async () => ({
   version: app.getVersion(),
   home: require('os').homedir(),
   live: process.env.PLAIN_OS_LIVE === '1',
+  platform: process.platform,
 }));
 
 ipcMain.handle('shell:openExternal', async (_e, url) => {
@@ -226,11 +242,13 @@ ipcMain.handle('system:power', async (_e, action) => {
 
   switch (action) {
     case 'poweroff': {
+      if (process.platform !== 'linux') throw new Error('L’extinction du PC est disponible uniquement dans Plain OS live.');
       const ok = (await run('systemctl', ['poweroff'])) ||
         (await run('sudo', ['-n', '/usr/local/sbin/plain-os-power', 'poweroff']));
       return { ok };
     }
     case 'reboot': {
+      if (process.platform !== 'linux') throw new Error('Le redémarrage du PC est disponible uniquement dans Plain OS live.');
       const ok = (await run('systemctl', ['reboot'])) ||
         (await run('sudo', ['-n', '/usr/local/sbin/plain-os-power', 'reboot']));
       return { ok };

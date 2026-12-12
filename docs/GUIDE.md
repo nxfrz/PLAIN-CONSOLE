@@ -37,7 +37,7 @@ Le résultat attendu est `dist/Plain.iso`.
 
 Le hook `build/config/hooks/9990-plain-os.chroot.sh` :
 
-- télécharge Electron 33.2.0 depuis GitHub (ou utilise une archive fournie) ;
+- télécharge Electron 45.7.0 depuis GitHub (ou utilise une archive fournie) ;
 - crée l'utilisateur auto-connecté `plain` (mot de passe initial `plain`, à changer si vous distribuez l'image) et son dossier `~/Games` ;
 - configure le lancement de l'interface au démarrage de `tty1` via `startx` ;
 - installe un wrapper sudo limité aux actions redémarrer/éteindre ;
@@ -63,14 +63,14 @@ Si les releases GitHub ne sont pas accessibles pendant le build, fournissez
 l'archive Linux x64 d'Electron :
 
 ```bash
-sudo PLAIN_OS_ELECTRON_ZIP=/chemin/electron-v33.2.0-linux-x64.zip ./scripts/build-iso.sh
+sudo PLAIN_OS_ELECTRON_ZIP=/chemin/electron-v45.7.0-linux-x64.zip ./scripts/build-iso.sh
 ```
 
 Le script copie l'archive dans l'arborescence live-build avant l'exécution du
 hook. Pour changer la version téléchargée :
 
 ```bash
-sudo PLAIN_OS_ELECTRON_VERSION=33.2.0 ./scripts/build-iso.sh
+sudo PLAIN_OS_ELECTRON_VERSION=45.7.0 ./scripts/build-iso.sh
 ```
 
 ## 3. Tester dans QEMU

@@ -21,7 +21,7 @@ if [ ! -x "$ELECTRON_DIR/electron" ] && ! command -v electron >/dev/null 2>&1; t
     if [ -z "$ELECTRON_VERSION" ] && [ -r "$PLAIN_ROOT/electron-version" ]; then
       ELECTRON_VERSION="$(cat "$PLAIN_ROOT/electron-version")"
     fi
-    ELECTRON_VERSION="${ELECTRON_VERSION:-33.2.0}"
+    ELECTRON_VERSION="${ELECTRON_VERSION:-45.7.0}"
     ELECTRON_URL="https://github.com/electron/electron/releases/download/v${ELECTRON_VERSION}/electron-v${ELECTRON_VERSION}-linux-x64.zip"
     echo "Plain OS : téléchargement d’Electron ${ELECTRON_VERSION}…"
     curl -fsSL "$ELECTRON_URL" -o /tmp/plain-electron.zip

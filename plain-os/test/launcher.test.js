@@ -56,6 +56,20 @@ test('AppImage : forceExtractAndRun prioritaire', () => {
   assert.deepEqual(r.args, ['--appimage-extract-and-run']);
 });
 
+test('Windows .exe : commande directe uniquement sur win32', () => {
+  const r = launcher.resolveCommand(
+    { kind: 'windows', path: '/games/plain.exe', args: ['--fullscreen'] },
+    { platform: 'win32', env: ENV }
+  );
+  assert.equal(r.cmd, '/games/plain.exe');
+  assert.deepEqual(r.args, ['--fullscreen']);
+  assert.equal(r.windows, true);
+  assert.throws(
+    () => launcher.resolveCommand({ kind: 'windows', path: '/games/plain.exe' }, { platform: 'linux' }),
+    /ne peuvent pas être lancés/
+  );
+});
+
 test('chemin manquant refusé', () => {
   assert.throws(() => launcher.resolveCommand({ kind: 'linux', path: '' }), /sans chemin/);
 });

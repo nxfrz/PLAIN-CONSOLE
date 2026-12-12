@@ -17,7 +17,7 @@ const crypto = require('crypto');
 const SCHEMA_VERSION = 1;
 const FILE_NAME = 'library.json';
 
-const GAME_KINDS = ['linux', 'appimage', 'catalog'];
+const GAME_KINDS = ['linux', 'appimage', 'catalog', 'windows'];
 const DEFAULT_SETTINGS = {
   catalogUrl: 'https://raw.githubusercontent.com/nxfrz/PLAIN-CONSOLE/main/catalog/manifest.json',
   updateUrl: 'https://raw.githubusercontent.com/nxfrz/PLAIN-CONSOLE/main/catalog/version.json',

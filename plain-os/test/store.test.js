@@ -44,6 +44,13 @@ test('persistance entre deux chargements', async () => {
   assert.equal(games[0].title, 'Persistant');
 });
 
+test('la bibliothèque accepte un programme Windows .exe', async () => {
+  process.env.PLAIN_OS_DATA_DIR = tempDir();
+  const game = await store.addGame({ title: 'Application Windows', kind: 'windows', path: 'C:/Games/game.exe' });
+  assert.equal(game.kind, 'windows');
+  assert.equal(game.path, 'C:/Games/game.exe');
+});
+
 test('jeu invalide rejeté', async () => {
   process.env.PLAIN_OS_DATA_DIR = tempDir();
   await assert.rejects(
@@ -51,7 +58,7 @@ test('jeu invalide rejeté', async () => {
     /Jeu invalide/
   );
   await assert.rejects(
-    () => store.addGame({ title: 'X', kind: 'windows', path: '/x' }),
+    () => store.addGame({ title: 'X', kind: 'macos', path: '/x' }),
     /kind invalide/
   );
 });

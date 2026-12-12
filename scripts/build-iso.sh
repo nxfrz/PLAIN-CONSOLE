@@ -43,7 +43,7 @@ rm -rf "$PLAIN_ROOT/app/node_modules"
 cp -a catalog/. "$PLAIN_ROOT/catalog/"
 cp -a brand/. "$PLAIN_ROOT/brand/"
 # Un seul fichier de marque canonique pour l'ISO.
-cp brand/logo-mark.svg "$PLAIN_ROOT/app/renderer/assets/logo-mark.svg"
+cp brand/logo-mark.png "$PLAIN_ROOT/app/renderer/assets/logo-mark.png"
 
 if [ -n "$ELECTRON_ZIP" ]; then
   cp "$ELECTRON_ZIP" "$PLAIN_ROOT/electron-input.zip"

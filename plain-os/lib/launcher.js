@@ -6,7 +6,8 @@
  * Deux familles sont prises en charge :
  *   - kind "linux"    : un exécutable Linux quelconque (binaire, script exécutable…)
  *   - kind "appimage" : un AppImage ; retombe sur `--appimage-extract-and-run`
- *                       lorsque FUSE n'est pas disponible (fréquent en live USB).
+ *                       lorsque FUSE n'est pas disponible (fréquent en live USB) ;
+ *   - kind "windows"  : un exécutable `.exe`, seulement sur Windows.
  *
  * Les dépendances (fs, PATH, spawn) sont injectables pour les tests.
  */
@@ -80,6 +81,14 @@ function resolveCommand(game, opts = {}) {
 
   if (game.kind === 'linux' || game.kind === 'catalog') {
     return { cmd: game.path, args, cwd, env, appimage: false, extractAndRun: false };
+  }
+
+  if (game.kind === 'windows') {
+    const platform = opts.platform || process.platform;
+    if (platform !== 'win32') {
+      throw new Error('Les exécutables Windows ne peuvent pas être lancés sur cette plateforme');
+    }
+    return { cmd: game.path, args, cwd, env, appimage: false, extractAndRun: false, windows: true };
   }
 
   throw new Error(`Type de jeu non pris en charge: ${game.kind}`);

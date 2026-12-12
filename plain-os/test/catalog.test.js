@@ -25,6 +25,15 @@ test('validateManifest accepte un manifeste valide', () => {
   assert.equal(v.manifest.games[1].kind, 'linux');
 });
 
+test('validateManifest reconnaît les programmes Windows du build .exe', () => {
+  const v = catalog.validateManifest({
+    name: 'Windows',
+    games: [{ id: 'win-game', title: 'Jeu Windows', kind: 'windows', path: 'C:/Games/game.exe' }],
+  });
+  assert.equal(v.ok, true);
+  assert.equal(v.manifest.games[0].kind, 'windows');
+});
+
 test('validateManifest signale les erreurs', () => {
   const v = catalog.validateManifest({
     name: 'X',

@@ -359,6 +359,11 @@ input {
   accent-color: var(--fg);
 }
 
+/* L'attribut hidden doit prévaloir sur les styles display des composants. */
+[hidden] {
+  display: none !important;
+}
+
 /* ------------------------------------------------------------------ surcouches */
 
 #overlay {

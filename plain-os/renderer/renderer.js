@@ -52,7 +52,7 @@ function expandHome(p) {
 }
 
 function basename(p) {
-  return String(p || '').split('/').filter(Boolean).pop() || '';
+  return String(p || '').split(/[\\/]/).filter(Boolean).pop() || '';
 }
 
 let toastTimer = null;
@@ -282,7 +282,7 @@ function renderGames() {
         el('div', { class: 'tile-title', text: game.title }),
         el('div', {
           class: 'tile-meta',
-          text: `${game.kind === 'appimage' ? 'AppImage' : 'Linux'}${game.playtime ? ` · ${Math.round(game.playtime / 60)} min` : ''}`,
+          text: `${game.kind === 'appimage' ? 'AppImage' : game.kind === 'windows' ? 'Windows .exe' : 'Linux'}${game.playtime ? ` · ${Math.round(game.playtime / 60)} min` : ''}`,
         }),
       ]
     );
@@ -316,7 +316,7 @@ function renderCatalog() {
         el('div', { class: 'tile-title', text: entry.title }),
         el('div', {
           class: 'tile-meta',
-          text: `${entry.kind === 'appimage' ? 'AppImage' : 'Linux'} · ${entry.url ? 'distant' : 'local'}`,
+          text: `${entry.kind === 'appimage' ? 'AppImage' : entry.kind === 'windows' ? 'Windows .exe' : 'Linux'} · ${entry.url ? 'distant' : 'local'}`,
         }),
       ]
     );
@@ -508,8 +508,20 @@ async function addGameFlow() {
     return;
   }
   if (!filePath) return;
-  const kind = /\.appimage$/i.test(filePath) ? 'appimage' : 'linux';
-  const defaultTitle = basename(filePath).replace(/\.appimage$/i, '');
+  if (state.platform === 'win32' && !/\.exe$/i.test(filePath)) {
+    toast('La version Windows accepte uniquement des applications .exe.');
+    return;
+  }
+  if (state.platform !== 'win32' && /\.exe$/i.test(filePath)) {
+    toast('Les applications .exe ne sont pas compatibles avec l’ISO Linux.');
+    return;
+  }
+  const kind = /\.appimage$/i.test(filePath)
+    ? 'appimage'
+    : state.platform === 'win32'
+      ? 'windows'
+      : 'linux';
+  const defaultTitle = basename(filePath).replace(/\.(?:appimage|exe)$/i, '');
   const input = el('input', {
     class: 'modal-input',
     type: 'text',
@@ -520,7 +532,7 @@ async function addGameFlow() {
   openModal({
     title: 'Ajouter un jeu',
     body: input,
-    hint: `${kind === 'appimage' ? 'AppImage' : 'Programme Linux'} — ${filePath}`,
+    hint: `${kind === 'appimage' ? 'AppImage' : kind === 'windows' ? 'Application Windows' : 'Programme Linux'} — ${filePath}`,
     focusFirst: 'input',
     actions: [
       {
@@ -587,6 +599,13 @@ async function importLocalManifest() {
 }
 
 async function activateCatalogEntry(entry) {
+  if ((state.platform === 'win32' && entry.kind !== 'windows') ||
+      (state.platform !== 'win32' && entry.kind === 'windows')) {
+    toast(state.platform === 'win32'
+      ? 'Ce catalogue contient un programme Linux ; utilisez un .exe dans la bibliothèque Windows.'
+      : 'Ce catalogue contient un .exe Windows, incompatible avec l’ISO Linux.');
+    return;
+  }
   if (entry.path && !entry.url) {
     try {
       await plain.addGame({
@@ -611,7 +630,7 @@ async function activateCatalogEntry(entry) {
     title: entry.title,
     body: el('div', {}, [
       el('p', { text: entry.description || 'Aucune description.' }),
-      el('p', { text: `Type : ${entry.kind === 'appimage' ? 'AppImage' : 'Linux'}` }),
+      el('p', { text: `Type : ${entry.kind === 'appimage' ? 'AppImage' : entry.kind === 'windows' ? 'Windows .exe' : 'Linux'}` }),
       el('p', { text: `Destination : ${expandHome(state.settings.gamesDir || '~/Games')}` }),
     ]),
     actions: [
@@ -827,6 +846,7 @@ function startGamepadPoller() {
     const info = await plain.info();
     state.home = info.home;
     state.version = info.version;
+    state.platform = info.platform;
   } catch {
     state.home = '/home/plain';
   }
@@ -839,9 +859,16 @@ function startGamepadPoller() {
   await refreshGames();
   renderSettings();
 
+  const platformName = state.platform === 'win32' ? 'Windows' : state.platform || 'Linux';
   $('#settings-version').textContent =
-    `Plain OS ${state.version || '?'} — interface ` +
+    `Plain OS ${state.version || '?'} — ${platformName} — ` +
     (navigator.userAgent.includes('Electron') ? 'Electron' : 'navigateur');
+  for (const button of $$('[data-action=add-game]')) {
+    button.textContent = state.platform === 'win32' ? 'Ajouter une application .exe' : 'Ajouter un jeu';
+  }
+  if (state.platform !== 'linux') {
+    for (const button of $$('[data-power=reboot], [data-power=poweroff]')) button.hidden = true;
+  }
 
   startClock();
   startGamepadPoller();

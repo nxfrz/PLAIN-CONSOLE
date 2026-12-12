@@ -37,7 +37,7 @@ Champs d'un jeu :
 |---|---|---|
 | `id` | oui | Identifiant unique (stable) |
 | `title` | oui | Nom affiché |
-| `kind` | non | `appimage`, `linux` ou `catalog` (défaut `linux`) |
+| `kind` | non | `appimage`, `linux`, `catalog` ou `windows` (défaut `linux`) ; `windows` est uniquement pour l'application Windows `.exe` |
 | `url` | `url` ou `path` | Adresse de téléchargement (validée par `sha256` si présent) |
 | `path` | `url` ou `path` | Chemin local : ajouté à la bibliothèque sans téléchargement |
 | `sha256` | non | Empreinte vérifiée après téléchargement |

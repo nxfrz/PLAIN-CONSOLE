@@ -23,7 +23,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { streamResponseToFile } = require('./transfer');
 
-const KINDS = ['linux', 'appimage', 'catalog'];
+const KINDS = ['linux', 'appimage', 'catalog', 'windows'];
 const DEFAULT_TIMEOUT_MS = 15000;
 
 function isObject(v) {
