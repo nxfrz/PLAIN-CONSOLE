@@ -57,6 +57,24 @@ input {
   pointer-events: none;
 }
 
+#splash.error {
+  gap: 1rem;
+  padding: 2rem;
+}
+
+#splash.error .splash-sub {
+  color: var(--fg);
+}
+
+.splash-error {
+  max-width: min(80vw, 52rem);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
 .splash-word {
   font-size: 2.2rem;
   font-weight: 700;

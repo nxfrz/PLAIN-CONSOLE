@@ -29,6 +29,43 @@ const state = {
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
+function updateSplashStatus(message) {
+  const status = $('.splash-sub', $('#splash') || document);
+  if (status) status.textContent = message;
+}
+
+function completeSplash() {
+  const splash = $('#splash');
+  if (!splash) return;
+  splash.classList.add('done');
+  setTimeout(() => splash.remove(), 500);
+}
+
+function showStartupError(error) {
+  const splash = $('#splash');
+  if (!splash) return;
+
+  const status = $('.splash-sub', splash);
+  const detail = $('#splash-error', splash);
+  const reason = error && error.message ? error.message : String(error);
+  if (status) status.textContent = 'Erreur au démarrage';
+  if (detail) {
+    detail.textContent = `${reason}\n\nFermez puis relancez l’application. Si le problème persiste, envoyez une capture de cet écran.`;
+    detail.hidden = false;
+  }
+  splash.classList.add('error');
+  splash.setAttribute('aria-hidden', 'false');
+  console.error('Plain OS startup error:', error);
+}
+
+function withTimeout(operation, label, timeoutMs = 8000) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} : délai dépassé (${timeoutMs / 1000} s)`)), timeoutMs);
+  });
+  return Promise.race([Promise.resolve().then(operation), timeout]).finally(() => clearTimeout(timer));
+}
+
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -471,12 +508,18 @@ function closePower() {
 
 // ------------------------------------------------------------------------- jeux
 
+let gamesRefreshRevision = 0;
 async function refreshGames() {
+  const revision = ++gamesRefreshRevision;
+  let games = [];
   try {
-    state.games = await plain.listGames();
-  } catch {
-    state.games = [];
+    const result = await plain.listGames();
+    if (Array.isArray(result)) games = result;
+  } catch (error) {
+    console.error('Lecture de la bibliothèque impossible:', error);
   }
+  if (revision !== gamesRefreshRevision) return;
+  state.games = games;
   renderGames();
 }
 
@@ -838,45 +881,64 @@ function startGamepadPoller() {
 // --------------------------------------------------------------------- init
 
 (async function init() {
-  buildTabs();
-  bindGlobalActions();
-  plain.onGameEnded(() => refreshGames());
-
   try {
-    const info = await plain.info();
-    state.home = info.home;
-    state.version = info.version;
-    state.platform = info.platform;
-  } catch {
-    state.home = '/home/plain';
-  }
+    updateSplashStatus('Préparation de l’interface…');
+    if (
+      !plain ||
+      typeof plain.info !== 'function' ||
+      typeof plain.getSettings !== 'function' ||
+      typeof plain.listGames !== 'function' ||
+      typeof plain.onGameEnded !== 'function'
+    ) {
+      throw new Error('Le pont de démarrage Electron est indisponible. Vérifiez l’installation de Plain OS.');
+    }
 
-  try {
-    state.settings = await plain.getSettings();
-  } catch {
-    state.settings = {};
-  }
-  await refreshGames();
-  renderSettings();
+    buildTabs();
+    bindGlobalActions();
+    plain.onGameEnded(() => {
+      void refreshGames().catch((error) => console.error('Erreur de rafraîchissement :', error));
+    });
 
-  const platformName = state.platform === 'win32' ? 'Windows' : state.platform || 'Linux';
-  $('#settings-version').textContent =
-    `Plain OS ${state.version || '?'} — ${platformName} — ` +
-    (navigator.userAgent.includes('Electron') ? 'Electron' : 'navigateur');
-  for (const button of $$('[data-action=add-game]')) {
-    button.textContent = state.platform === 'win32' ? 'Ajouter une application .exe' : 'Ajouter un jeu';
-  }
-  if (state.platform !== 'linux') {
-    for (const button of $$('[data-power=reboot], [data-power=poweroff]')) button.hidden = true;
-  }
+    updateSplashStatus('Chargement des paramètres…');
+    const [infoResult, settingsResult] = await Promise.allSettled([
+      withTimeout(() => plain.info(), 'Lecture des informations'),
+      withTimeout(() => plain.getSettings(), 'Lecture des paramètres'),
+    ]);
 
-  startClock();
-  startGamepadPoller();
-  showView('library');
+    const info = infoResult.status === 'fulfilled' && infoResult.value
+      ? infoResult.value
+      : {};
+    if (infoResult.status === 'rejected') console.error('Informations de démarrage indisponibles:', infoResult.reason);
+    state.platform = info.platform || (/Windows/i.test(navigator.userAgent) ? 'win32' : 'linux');
+    state.home = info.home || (state.platform === 'win32' ? '' : '/home/plain');
+    state.version = info.version || '?';
 
-  setTimeout(() => {
-    const splash = $('#splash');
-    splash.classList.add('done');
-    setTimeout(() => splash.remove(), 500);
-  }, 500);
+    state.settings = settingsResult.status === 'fulfilled' && settingsResult.value
+      ? settingsResult.value
+      : {};
+    if (settingsResult.status === 'rejected') console.error('Paramètres de démarrage indisponibles:', settingsResult.reason);
+    renderSettings();
+
+    const platformName = state.platform === 'win32' ? 'Windows' : state.platform || 'Linux';
+    $('#settings-version').textContent =
+      `Plain OS ${state.version} — ${platformName} — ` +
+      (navigator.userAgent.includes('Electron') ? 'Electron' : 'navigateur');
+    for (const button of $$('[data-action=add-game]')) {
+      button.textContent = state.platform === 'win32' ? 'Ajouter une application .exe' : 'Ajouter un jeu';
+    }
+    if (state.platform !== 'linux') {
+      for (const button of $$('[data-power=reboot], [data-power=poweroff]')) button.hidden = true;
+    }
+
+    startClock();
+    startGamepadPoller();
+    showView('library');
+    renderGames();
+    completeSplash();
+
+    // La lecture du stockage ne doit pas bloquer l’affichage de l’interface.
+    void refreshGames().catch((error) => console.error('Erreur de chargement de la bibliothèque :', error));
+  } catch (error) {
+    showStartupError(error);
+  }
 })();

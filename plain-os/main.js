@@ -30,6 +30,23 @@ const ninogames = require('./lib/ninogames');
 let mainWindow = null;
 let powerBlocker = null;
 
+function logStartupIssue(context, error) {
+  const detail = error instanceof Error
+    ? error.stack || error.message
+    : typeof error === 'string'
+      ? error
+      : JSON.stringify(error);
+  const line = `[${new Date().toISOString()}] ${context}: ${detail}`;
+  try {
+    const logDir = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.appendFileSync(path.join(logDir, 'startup.log'), `${line}\n`, 'utf8');
+  } catch (logError) {
+    console.error('Impossible d’écrire le journal de démarrage:', logError);
+  }
+  console.error(line);
+}
+
 function createWindow() {
   const width = 1920;
   const height = 1080;
@@ -57,7 +74,53 @@ function createWindow() {
     mainWindow.setFullScreen(true);
   });
 
-  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  const contents = mainWindow.webContents;
+  contents.on('preload-error', (_event, preloadPath, error) => {
+    logStartupIssue('Erreur du preload', `${preloadPath}: ${error && error.stack ? error.stack : error}`);
+  });
+  contents.on('did-fail-load', (_event, errorCode, errorDescription, url, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) {
+      logStartupIssue('Échec de chargement de la fenêtre', `code=${errorCode}; ${errorDescription}; ${url}`);
+    }
+  });
+  contents.on('render-process-gone', (_event, details) => {
+    logStartupIssue('Processus de rendu arrêté', details);
+  });
+  contents.on('unresponsive', () => {
+    logStartupIssue('Interface non réactive', 'Le processus de rendu a cessé de répondre.');
+  });
+  contents.on('console-message', (_event, details) => {
+    if (details && details.level >= 2) {
+      logStartupIssue(`Console du rendu (${details.sourceUrl || 'source inconnue'})`, details.message);
+    }
+  });
+  contents.once('did-finish-load', () => {
+    setTimeout(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      const reason = 'L’interface n’a pas terminé son démarrage en 15 secondes. Consultez le journal startup.log dans le dossier de données de Plain OS.';
+      const safeReason = JSON.stringify(reason);
+      contents.executeJavaScript(`(() => {
+        const splash = document.querySelector('#splash');
+        if (!splash || splash.classList.contains('done') || splash.classList.contains('error')) return false;
+        splash.classList.add('error');
+        splash.setAttribute('aria-hidden', 'false');
+        const status = splash.querySelector('.splash-sub');
+        const detail = splash.querySelector('#splash-error');
+        if (status) status.textContent = 'Démarrage interrompu';
+        if (detail) { detail.textContent = ${safeReason}; detail.hidden = false; }
+        return true;
+      })()`)
+        .then((shown) => {
+          if (shown) logStartupIssue('Délai de démarrage dépassé', reason);
+        })
+        .catch((error) => logStartupIssue('Impossible d’afficher le diagnostic de démarrage', error));
+    }, 15000);
+  });
+
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html')).catch((error) => {
+    logStartupIssue('Impossible de charger l’interface', error);
+    dialog.showErrorBox('Plain OS — erreur de démarrage', 'L’interface n’a pas pu être chargée. Consultez le journal de démarrage dans le dossier de données de Plain OS.');
+  });
 
   // En mode console on ne ferme pas sur Accueil : l'interface reste dedans.
   mainWindow.on('closed', () => {

@@ -1,6 +1,6 @@
 {
-  "version": "0.1.0",
-  "notes": "Première version de Plain OS : interface noir et blanc, bibliothèque Linux/AppImage, catalogue au format manifeste, navigation clavier et manette, suivi de version NinoGames.",
+  "version": "0.1.1",
+  "notes": "Correctif Windows : le chargement de la bibliothèque ne bloque plus l’ouverture de l’interface ; les erreurs de démarrage sont désormais affichées et journalisées.",
   "url": null,
   "sha256": null
 }
