@@ -15,6 +15,10 @@ l'interface et l'icône Windows.
 
 ## Télécharger la version Windows `.exe`
 
+La mise à jour v0.1.2 en préparation ouvre directement l'onglet **Catalogue**,
+sans écran de démarrage. Les exécutables de la version publiée sont disponibles
+dans les [releases GitHub](https://github.com/nxfrz/PLAIN-CONSOLE/releases/latest).
+
 Le workflow GitHub **Windows executables** construit un installateur et une
 version portable pour les commits de `main` et les pull requests :
 
@@ -78,7 +82,7 @@ transferts, les mises à jour, le mapping manette et le suivi NinoGames.
 
 ## Documents
 
-- [docs/WINDOWS.md](docs/WINDOWS.md) — télécharger/construire les `.exe`.
+- [docs/WINDOWS.md](docs/WINDOWS.md) — télécharger/construire les `.exe` et les diagnostics de démarrage.
 - [docs/GUIDE.md](docs/GUIDE.md) — construire/tester l'ISO et la copier sur USB.
 - [docs/COMPATIBILITE.md](docs/COMPATIBILITE.md) — limites par plateforme.
 - [docs/CATALOGUE.md](docs/CATALOGUE.md) — format du manifeste et ajout de jeux.

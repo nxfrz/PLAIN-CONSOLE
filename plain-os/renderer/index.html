@@ -10,13 +10,6 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="splash" aria-hidden="true">
-    <img src="assets/logo-mark.png" alt="" width="120" height="120" />
-    <div class="splash-word">PLAIN<span>OS</span></div>
-    <div class="splash-sub">démarrage…</div>
-    <div id="splash-error" class="splash-error" hidden role="alert"></div>
-  </div>
-
   <header id="topbar">
     <div class="brand">
       <img src="assets/logo-mark.png" alt="Plain OS" width="44" height="44" />
@@ -28,7 +21,7 @@
 
   <main id="main">
     <!-- ---------------------------------------------------------- Bibliothèque -->
-    <section class="view" id="view-library" data-view="library">
+    <section class="view" id="view-library" data-view="library" hidden>
       <h1 class="view-title">Bibliothèque</h1>
       <div id="games" class="grid" role="list"></div>
       <p id="library-empty" class="empty" hidden>
@@ -41,12 +34,13 @@
     </section>
 
     <!-- ------------------------------------------------------------ Catalogue -->
-    <section class="view" id="view-catalog" data-view="catalog" hidden>
+    <section class="view active" id="view-catalog" data-view="catalog">
       <h1 class="view-title">Catalogue (prototype)</h1>
       <p class="hint">
         Le manifeste distant est vide par défaut. Importez votre propre catalogue
         JSON ; aucun jeu NinoGames n'est fourni ni téléchargé automatiquement.
       </p>
+      <p id="startup-status" class="hint" aria-live="polite" hidden></p>
       <div class="actions">
         <button class="btn" data-focusable data-action="catalog-refresh">Actualiser</button>
         <button class="btn btn-ghost" data-focusable data-action="catalog-pick">Choisir un manifeste local…</button>

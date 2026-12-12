@@ -1,6 +1,6 @@
 {
-  "version": "0.1.1",
-  "notes": "Correctif Windows : le chargement de la bibliothèque ne bloque plus l’ouverture de l’interface ; les erreurs de démarrage sont désormais affichées et journalisées.",
+  "version": "0.1.2",
+  "notes": "L’application s’ouvre directement dans l’onglet Catalogue, sans écran de démarrage. Le chargement des informations et de la bibliothèque ne bloque pas l’interface.",
   "url": null,
   "sha256": null
 }

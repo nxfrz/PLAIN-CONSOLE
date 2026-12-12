@@ -97,23 +97,21 @@ function createWindow() {
   contents.once('did-finish-load', () => {
     setTimeout(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
-      const reason = 'L’interface n’a pas terminé son démarrage en 15 secondes. Consultez le journal startup.log dans le dossier de données de Plain OS.';
+      const reason = 'Le catalogue reste accessible, mais certaines opérations d’initialisation durent plus de 15 secondes. Consultez startup.log dans le dossier de données de Plain OS si le problème persiste.';
       const safeReason = JSON.stringify(reason);
       contents.executeJavaScript(`(() => {
-        const splash = document.querySelector('#splash');
-        if (!splash || splash.classList.contains('done') || splash.classList.contains('error')) return false;
-        splash.classList.add('error');
-        splash.setAttribute('aria-hidden', 'false');
-        const status = splash.querySelector('.splash-sub');
-        const detail = splash.querySelector('#splash-error');
-        if (status) status.textContent = 'Démarrage interrompu';
-        if (detail) { detail.textContent = ${safeReason}; detail.hidden = false; }
+        const catalog = document.querySelector('#view-catalog');
+        const status = document.querySelector('#startup-status');
+        const catalogStatus = document.querySelector('#catalog-status');
+        if (!catalog || catalog.hidden || !status || status.textContent.trim() || (catalogStatus && catalogStatus.textContent.trim())) return false;
+        status.textContent = ${safeReason};
+        status.hidden = false;
         return true;
       })()`)
         .then((shown) => {
-          if (shown) logStartupIssue('Délai de démarrage dépassé', reason);
+          if (shown) logStartupIssue('Délai d’initialisation du catalogue dépassé', reason);
         })
-        .catch((error) => logStartupIssue('Impossible d’afficher le diagnostic de démarrage', error));
+        .catch((error) => logStartupIssue('Impossible d’afficher le diagnostic du catalogue', error));
     }, 15000);
   });
 

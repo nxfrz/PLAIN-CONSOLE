@@ -17,9 +17,10 @@ const TABS = [
 ];
 
 const state = {
-  view: 'library',
+  view: 'catalog',
   games: [],
   settings: {},
+  settingsReady: false,
   catalog: [],
   focusedBeforeModal: null,
 };
@@ -29,32 +30,16 @@ const state = {
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-function updateSplashStatus(message) {
-  const status = $('.splash-sub', $('#splash') || document);
-  if (status) status.textContent = message;
-}
-
-function completeSplash() {
-  const splash = $('#splash');
-  if (!splash) return;
-  splash.classList.add('done');
-  setTimeout(() => splash.remove(), 500);
+function setStartupStatus(message) {
+  const status = $('#startup-status');
+  if (!status) return;
+  status.textContent = message || '';
+  status.hidden = !message;
 }
 
 function showStartupError(error) {
-  const splash = $('#splash');
-  if (!splash) return;
-
-  const status = $('.splash-sub', splash);
-  const detail = $('#splash-error', splash);
   const reason = error && error.message ? error.message : String(error);
-  if (status) status.textContent = 'Erreur au démarrage';
-  if (detail) {
-    detail.textContent = `${reason}\n\nFermez puis relancez l’application. Si le problème persiste, envoyez une capture de cet écran.`;
-    detail.hidden = false;
-  }
-  splash.classList.add('error');
-  splash.setAttribute('aria-hidden', 'false');
+  setStartupStatus(`Erreur d’initialisation : ${reason}`);
   console.error('Plain OS startup error:', error);
 }
 
@@ -274,6 +259,12 @@ function buildTabs() {
   }
 }
 
+function ensureCatalogLoaded() {
+  if (!state.settingsReady || state.catalogTried) return;
+  state.catalogTried = true;
+  void refreshCatalog();
+}
+
 function showView(id) {
   state.view = id;
   for (const viewNode of $$('.view')) {
@@ -284,10 +275,7 @@ function showView(id) {
   const view = $(`.view[data-view="${id}"]`);
   const first = view && view.querySelector('[data-focusable]');
   if (first) setFocus(first);
-  if (id === 'catalog' && state.catalog.length === 0 && !state.catalogTried) {
-    state.catalogTried = true;
-    refreshCatalog();
-  }
+  if (id === 'catalog') ensureCatalogLoaded();
   if (id === 'updates' && !state.updatesStarted) {
     state.updatesStarted = true;
     checkUpdates();
@@ -601,6 +589,10 @@ async function addGameFlow() {
 // --------------------------------------------------------------------- catalogue
 
 async function refreshCatalog(url) {
+  if (!url && !state.settingsReady) {
+    setCatalogStatus('Chargement des paramètres…');
+    return;
+  }
   const target = url || state.settings.catalogUrl;
   if (!target) {
     setCatalogStatus('Aucune URL de catalogue configurée (voir Paramètres).');
@@ -878,11 +870,23 @@ function startGamepadPoller() {
   gp.createPoller({ onAction: handleAction }).start();
 }
 
+function initializeShell() {
+  buildTabs();
+  bindGlobalActions();
+  startClock();
+  startGamepadPoller();
+
+  // Le catalogue est déjà visible dans le HTML ; son chargement attend les paramètres.
+  const firstCatalogAction = $('#view-catalog [data-focusable]');
+  if (firstCatalogAction) setFocus(firstCatalogAction);
+}
+
+initializeShell();
+
 // --------------------------------------------------------------------- init
 
 (async function init() {
   try {
-    updateSplashStatus('Préparation de l’interface…');
     if (
       !plain ||
       typeof plain.info !== 'function' ||
@@ -890,25 +894,29 @@ function startGamepadPoller() {
       typeof plain.listGames !== 'function' ||
       typeof plain.onGameEnded !== 'function'
     ) {
-      throw new Error('Le pont de démarrage Electron est indisponible. Vérifiez l’installation de Plain OS.');
+      throw new Error('Le pont Electron est indisponible. Vérifiez l’installation de Plain OS.');
     }
 
-    buildTabs();
-    bindGlobalActions();
     plain.onGameEnded(() => {
       void refreshGames().catch((error) => console.error('Erreur de rafraîchissement :', error));
     });
 
-    updateSplashStatus('Chargement des paramètres…');
     const [infoResult, settingsResult] = await Promise.allSettled([
       withTimeout(() => plain.info(), 'Lecture des informations'),
       withTimeout(() => plain.getSettings(), 'Lecture des paramètres'),
     ]);
 
+    const startupWarnings = [];
     const info = infoResult.status === 'fulfilled' && infoResult.value
       ? infoResult.value
       : {};
-    if (infoResult.status === 'rejected') console.error('Informations de démarrage indisponibles:', infoResult.reason);
+    if (infoResult.status === 'rejected') {
+      console.error('Informations de démarrage indisponibles:', infoResult.reason);
+      const reason = infoResult.reason && infoResult.reason.message
+        ? infoResult.reason.message
+        : String(infoResult.reason);
+      startupWarnings.push(`Informations système indisponibles : ${reason}`);
+    }
     state.platform = info.platform || (/Windows/i.test(navigator.userAgent) ? 'win32' : 'linux');
     state.home = info.home || (state.platform === 'win32' ? '' : '/home/plain');
     state.version = info.version || '?';
@@ -916,7 +924,18 @@ function startGamepadPoller() {
     state.settings = settingsResult.status === 'fulfilled' && settingsResult.value
       ? settingsResult.value
       : {};
-    if (settingsResult.status === 'rejected') console.error('Paramètres de démarrage indisponibles:', settingsResult.reason);
+    state.settingsReady = true;
+    if (settingsResult.status === 'rejected') {
+      console.error('Paramètres de démarrage indisponibles:', settingsResult.reason);
+      const reason = settingsResult.reason && settingsResult.reason.message
+        ? settingsResult.reason.message
+        : String(settingsResult.reason);
+      startupWarnings.push(`Paramètres indisponibles : ${reason}`);
+    }
+    if (startupWarnings.length) {
+      setStartupStatus(`${startupWarnings.join(' ; ')}. Le catalogue reste accessible.`);
+    }
+    ensureCatalogLoaded();
     renderSettings();
 
     const platformName = state.platform === 'win32' ? 'Windows' : state.platform || 'Linux';
@@ -930,13 +949,7 @@ function startGamepadPoller() {
       for (const button of $$('[data-power=reboot], [data-power=poweroff]')) button.hidden = true;
     }
 
-    startClock();
-    startGamepadPoller();
-    showView('library');
-    renderGames();
-    completeSplash();
-
-    // La lecture du stockage ne doit pas bloquer l’affichage de l’interface.
+    // La lecture du stockage ne doit pas bloquer l’affichage du catalogue.
     void refreshGames().catch((error) => console.error('Erreur de chargement de la bibliothèque :', error));
   } catch (error) {
     showStartupError(error);
