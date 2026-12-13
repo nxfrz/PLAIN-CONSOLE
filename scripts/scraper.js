@@ -10,6 +10,11 @@ const CATALOG_DIR = path.join(ROOT, 'catalog');
 const DOWNLOAD_DIR = path.join(ROOT, 'downloads');
 const CATALOG_FILE = path.join(CATALOG_DIR, 'games.json');
 
+const SITES = [
+  { name: 'AnkerGames', listUrl: 'https://ankergames.net/games-list' },
+  { name: 'SteamRIP', listUrl: 'https://steamrip.com/' },
+];
+
 const FILE_HOSTS = [
   '1fichier.com', 'mega.nz', 'drive.google.com', 'pixeldrain.com',
   'mediafire.com', 'gofile.io', 'qiwi.gg', 'buzzheavier.com',
@@ -20,26 +25,136 @@ const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (min = 800, max = 2200) => delay(min + Math.random() * (max - min));
 
 function slugify(str) {
-  return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return str
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
+async function makeBrowser() {
+  return puppeteer.launch({
+    headless: 'new',
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+  });
+}
+
+// ---------------------------------------------------------
+// 1. SCRAPING COMPLET
+// ---------------------------------------------------------
+async function scrapeAnkerGames(browser) {
+  console.log('\n[AnkerGames] Collecte...');
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1366, height: 900 });
+  await page.goto(SITES[0].listUrl, { waitUntil: 'networkidle2', timeout: 60000 });
+  await delay(3000);
+
+  let prevHeight = 0;
+  let stagnant = 0;
+  for (let i = 0; i < 200; i++) {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await delay(1800);
+    const h = await page.evaluate(() => document.body.scrollHeight);
+    if (h === prevHeight) {
+      if (++stagnant >= 3) break;
+    } else stagnant = 0;
+    prevHeight = h;
+  }
+
+  const games = await page.evaluate(() => {
+    const seen = new Set();
+    const out = [];
+    document.querySelectorAll('a[href*="/game/"]').forEach((a) => {
+      const href = a.getAttribute('href') || '';
+      if (!href.includes('/game/')) return;
+      const abs = href.startsWith('http') ? href : 'https://ankergames.net' + (href.startsWith('/') ? '' : '/') + href;
+      if (seen.has(abs)) return;
+      seen.add(abs);
+
+      const titleEl = a.querySelector('h2, h3, .title, .game-title');
+      let title = titleEl ? titleEl.innerText.trim() : (a.innerText || '').split('\n')[0].trim();
+      if (title) out.push({ title, url: abs });
+    });
+    return out;
+  });
+
+  await page.close();
+  return games.map((g) => ({ ...g, source: 'AnkerGames' }));
+}
+
+async function scrapeSteamRIP(browser) {
+  console.log('\n[SteamRIP] Collecte...');
+  const page = await browser.newPage();
+  const collected = [];
+  let current = 1;
+  const seen = new Set();
+
+  while (current <= 200) {
+    const url = current === 1 ? SITES[1].listUrl : `https://steamrip.com/page/${current}/`;
+    console.log(`  -> page ${current}`);
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await delay(1500);
+
+      const batch = await page.evaluate(() => {
+        const results = [];
+        document.querySelectorAll('article, .post, .game-card, .entry').forEach((art) => {
+          const linkEl = art.querySelector('h2 a, h3 a, .entry-title a, a.title');
+          if (!linkEl) return;
+          const href = linkEl.href;
+          if (!href || href.includes('/category/') || href.includes('/tag/')) return;
+          results.push({ title: linkEl.innerText.trim(), url: href });
+        });
+        return results;
+      });
+
+      if (batch.length === 0) break;
+      let added = 0;
+      for (const g of batch) {
+        if (seen.has(g.url)) continue;
+        seen.add(g.url);
+        collected.push({ ...g, source: 'SteamRIP' });
+        added++;
+      }
+      if (added === 0) break;
+
+      const hasNext = await page.evaluate(() => {
+        const btn = document.querySelector('a.next, .pagination .next, .nav-links .next');
+        return !!btn && !btn.classList.contains('disabled');
+      });
+      if (!hasNext) break;
+      current++;
+    } catch (err) {
+      console.error(`  !! page ${current} échec: ${err.message}`);
+      break;
+    }
+  }
+
+  await page.close();
+  return collected;
+}
+
+// ---------------------------------------------------------
+// 2. EXTRACTION DU LIEN DE TÉLÉCHARGEMENT (MODE SINGLE)
+// ---------------------------------------------------------
 async function extractMetadataAndLink(url) {
   let browser;
   try {
     const parsedUrl = new URL(url);
     if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error('URL invalide');
 
-    browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox'] });
+    browser = await makeBrowser();
     const page = await browser.newPage();
+    await page.setViewport({ width: 1366, height: 900 });
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await delay(2000);
 
     const data = await page.evaluate((hosts) => {
-      const getMeta = (selectors) => {
-        for (const selector of selectors) {
-          const el = document.querySelector(selector);
-          const val = el?.content || el?.textContent;
-          if (val?.trim()) return val.trim();
+      const getMeta = (sels) => {
+        for (const s of sels) {
+          const el = document.querySelector(s);
+          const v = el?.content || el?.textContent;
+          if (v?.trim()) return v.trim();
         }
         return null;
       };
@@ -47,7 +162,6 @@ async function extractMetadataAndLink(url) {
       const title = getMeta(['meta[property="og:title"]', 'meta[name="twitter:title"]']) || document.title || 'Jeu sans titre';
       const description = getMeta(['meta[name="description"]', 'meta[property="og:description"]']);
       
-      // Recherche des liens de téléchargement
       const dlLinks = [];
       document.querySelectorAll('a[href]').forEach((a) => {
         const href = a.href;
@@ -73,6 +187,32 @@ async function extractMetadataAndLink(url) {
   }
 }
 
+// ---------------------------------------------------------
+// 3. TÉLÉCHARGEMENT
+// ---------------------------------------------------------
+async function downloadFile(url, destPath) {
+  console.log(`  >>> DL: ${url}`);
+  const writer = fs.createWriteStream(destPath);
+  const response = await axios({
+    method: 'GET',
+    url,
+    responseType: 'stream',
+    maxRedirects: 10,
+    timeout: 60000,
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+  });
+
+  response.data.pipe(writer);
+  return new Promise((resolve, reject) => {
+    writer.on('finish', () => resolve({ size: 0 }));
+    writer.on('error', reject);
+    response.data.on('error', reject);
+  });
+}
+
+// ---------------------------------------------------------
+// 4. MODE SINGLE
+// ---------------------------------------------------------
 async function runSingleMode() {
   const index = process.argv.indexOf('--single');
   const url = process.argv[index + 1];
@@ -83,28 +223,59 @@ async function runSingleMode() {
     return;
   }
 
+  console.log(`Extraction pour: ${url}`);
   const result = await extractMetadataAndLink(url);
   console.log(JSON.stringify(result, null, 2));
 
-  if (!result.success) {
-    process.exitCode = 1;
+  if (result.success && result.download_url) {
+    const slug = slugify(result.title);
+    const dest = path.join(DOWNLOAD_DIR, `${slug}.zip`);
+    await fs.ensureDir(DOWNLOAD_DIR);
+    console.log(`Téléchargement de ${result.title} vers ${dest}`);
+    try {
+      await downloadFile(result.download_url, dest);
+      console.log('Téléchargement terminé.');
+      // Met à jour le catalogue
+      await fs.ensureDir(CATALOG_DIR);
+      let catalog = [];
+      if (await fs.pathExists(CATALOG_FILE)) {
+        catalog = await fs.readJson(CATALOG_FILE);
+      }
+      const existing = catalog.findIndex(g => g.title === result.title);
+      const entry = { ...result, source: 'Single', status: 'downloaded', file: dest };
+      if (existing >= 0) catalog[existing] = entry;
+      else catalog.push(entry);
+      await fs.writeJson(CATALOG_FILE, catalog, { spaces: 2 });
+    } catch (err) {
+      console.error('Erreur de téléchargement:', err.message);
+    }
+  } else {
+    console.log('Aucun lien de téléchargement trouvé.');
   }
 }
 
-// --- TON SCRIPT DE SCRAPING COMPLET ICI ---
-// (Colle ici tes fonctions scrapeAnkerGames et scrapeSteamRIP originales)
-
+// ---------------------------------------------------------
+// 5. MAIN
+// ---------------------------------------------------------
 async function main() {
-    // ... ta logique principale
+  await fs.ensureDir(CATALOG_DIR);
+  await fs.ensureDir(DOWNLOAD_DIR);
+  const browser = await makeBrowser();
+  try {
+    const anker = await scrapeAnkerGames(browser);
+    const steam = await scrapeSteamRIP(browser);
+    const catalog = [...anker, ...steam];
+    await fs.writeJson(CATALOG_FILE, catalog, { spaces: 2 });
+    console.log(`\nCatalogue sauvegardé: ${catalog.length} jeux.`);
+  } finally {
+    await browser.close();
+  }
 }
 
 if (process.argv.includes('--single')) {
   runSingleMode();
 } else {
-  // main(); // Décommente pour lancer le scraping complet
+  main().catch(console.error);
 }
 
-module.exports = {
-  extractMetadataAndLink,
-  slugify
-};
+module.exports = { extractMetadataAndLink, slugify };
