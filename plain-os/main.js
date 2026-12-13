@@ -1,19 +1,12 @@
 'use strict';
 
-/**
- * main.js — processus principal Electron de Plain OS.
- *
- * Fenêtre plein écran / kiosque, pont IPC vers le rendu, lancement de jeux,
- * catalogue distant, mises à jour et actions d'alimentation.
- */
-
 const path = require('path');
-const fs = require('fs');
+const fs = require('fs-extra');
 const childProcess = require('child_process');
 const os = require('os');
+const AdmZip = require('adm-zip');
 const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker, net } = require('electron');
 
-// Répertoire de données : sur l'ISO live on force /home/plain/.plain-os.
 if (process.env.PLAIN_OS_LIVE === '1') {
   process.env.PLAIN_OS_DATA_DIR = process.env.PLAIN_OS_DATA_DIR || '/home/plain/.plain-os';
 } else if (!process.env.PLAIN_OS_DATA_DIR) {
@@ -27,8 +20,6 @@ const store = require('./lib/store');
 const launcher = require('./lib/launcher');
 const catalog = require('./lib/catalog');
 const gameSources = require('./lib/game-sources');
-// Même transport de pages que NinoGames : la pile réseau Chromium d’Electron
-// via net.request, plutôt que le fetch Node isolé du moteur Chromium.
 const fetchGameSourcePage = gameSources.createElectronNetFetch(net);
 const updater = require('./lib/updater');
 const { watchDevelopmentFiles } = require('./lib/dev-watcher');
@@ -50,6 +41,10 @@ let developmentWatcher = null;
 let developmentUpdateTimer = null;
 let developmentRestartPending = false;
 const DEVELOPMENT_UPDATE_DEBOUNCE_MS = 250;
+
+const CATALOG_JSON = path.join(__dirname, '..', 'catalog', 'games.json');
+const DOWNLOAD_DIR = path.join(__dirname, '..', 'downloads');
+const INSTALL_DIR = path.join(__dirname, '..', 'installed');
 
 function logStartupIssue(context, error) {
   const detail = error instanceof Error
@@ -188,7 +183,6 @@ function createWindow() {
     dialog.showErrorBox('Plain OS — erreur de démarrage', 'L’interface n’a pas pu être chargée. Consultez le journal de démarrage dans le dossier de données de Plain OS.');
   });
 
-  // En mode console on ne ferme pas sur Accueil : l'interface reste dedans.
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -696,209 +690,4 @@ ipcMain.handle('multiplayer:game:join', async (_e, modId) => {
     plan = ninogamesMultiplayer.buildJoinPlan(mod);
     if (plan.type === 'preset') {
       ninogamesMultiplayer.writeXmlFields(plan.presetPath, {
-        [plan.presetField]: plan.presetValue,
-      }, plan.presetRoot, fs);
-    }
-    const { pid } = await launchMultiplayerExecutable(plan.exePath, plan.args, plan.cwd, { modId: mod.id });
-    return { ok: true, pid, ip: currentParty.hostIp, port: plan.port, hint: plan.hint };
-  } catch (error) {
-    return { error: error.message };
-  }
-});
-
-app.once('will-quit', () => {
-  void stopMultiplayerServer();
-  void party.leaveParty();
-});
-
-// ------------------------------------------------------------------ IPC power
-
-ipcMain.handle('system:power', async (_e, action) => {
-  const { spawn } = require('child_process');
-  const run = (cmd, args) =>
-    new Promise((resolve) => {
-      const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
-      child.on('error', () => resolve(false));
-      child.on('exit', (code) => resolve(code === 0));
-      child.unref();
-    });
-
-  switch (action) {
-    case 'poweroff': {
-      if (process.platform !== 'linux') throw new Error('L’extinction du PC est disponible uniquement dans Plain OS live.');
-      const ok = (await run('systemctl', ['poweroff'])) ||
-        (await run('sudo', ['-n', '/usr/local/sbin/plain-os-power', 'poweroff']));
-      return { ok };
-    }
-    case 'reboot': {
-      if (process.platform !== 'linux') throw new Error('Le redémarrage du PC est disponible uniquement dans Plain OS live.');
-      const ok = (await run('systemctl', ['reboot'])) ||
-        (await run('sudo', ['-n', '/usr/local/sbin/plain-os-power', 'reboot']));
-      return { ok };
-    }
-    case 'restart-ui':
-      app.relaunch();
-      app.exit(0);
-      return { ok: true };
-    case 'quit':
-      app.quit();
-      return { ok: true };
-    default:
-      throw new Error(`Action d'alimentation inconnue: ${action}`);
-  }
-});
-
-// --------------------------------------------------------------------- cycle
-
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
-  app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
-  });
-
-  app.whenReady().then(() => {
-    createWindow();
-    startDevelopmentWatcher();
-    app.once('will-quit', stopDevelopmentWatcher);
-    powerBlocker = powerSaveBlocker.start('prevent-display-sleep');
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
-  });
-
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
-  });
-}
-
-// ------------------------------------------------------------- IPC Catalogue Local (Games.json)
-
-const AdmZip = require('adm-zip'); // Ajoute ça en haut du fichier avec les autres require
-
-// On pointe vers le fichier games.json à la racine
-const CATALOG_JSON = path.join(__dirname, '..', 'catalog', 'games.json');
-const DOWNLOAD_DIR = path.join(__dirname, '..', 'downloads');
-const INSTALL_DIR = path.join(__dirname, '..', 'installed');
-
-function slugify(str) {
-  return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function findExe(dir) {
-  let best = null;
-  let maxSize = 0;
-  const walk = (d) => {
-    try {
-      const entries = fs.readdirSync(d, { withFileTypes: true });
-      for (const e of entries) {
-        const full = path.join(d, e.name);
-        if (e.isDirectory()) walk(full);
-        else if (e.name.toLowerCase().endsWith('.exe')) {
-          const s = fs.statSync(full).size;
-          if (s > maxSize) { maxSize = s; best = full; }
-        }
-      }
-    } catch (err) {}
-  };
-  walk(dir);
-  return best;
-}
-
-// 1. Lire le catalogue
-ipcMain.handle('get-games', async () => {
-  try {
-    if (!fs.existsSync(CATALOG_JSON)) return [];
-    const games = JSON.parse(await fs.promises.readFile(CATALOG_JSON, 'utf8'));
-    
-    // On vérifie l'état réel des fichiers
-    return games.map((g) => {
-      const slug = slugify(g.title);
-      const installedDir = path.join(INSTALL_DIR, slug);
-      const zipPath = path.join(DOWNLOAD_DIR, `${slug}.zip`);
-      let state = 'idle';
-      if (fs.existsSync(installedDir)) state = 'installed';
-      else if (fs.existsSync(zipPath)) state = 'downloaded';
-      return { ...g, state };
-    });
-  } catch (err) {
-    console.error('Erreur lecture catalogue:', err);
-    return [];
-  }
-});
-
-// 2. Lancer l'installation
-ipcMain.handle('install-game', async (event, game) => {
-  const slug = slugify(game.title);
-  const zipPath = path.join(DOWNLOAD_DIR, `${slug}.zip`);
-
-  if (fs.existsSync(zipPath)) {
-    return { status: 'already-downloaded', path: zipPath };
-  }
-
-  if (!game.download_url) {
-    return { status: 'no-url', message: 'Aucun lien de téléchargement dans le catalogue' };
-  }
-
-  return new Promise((resolve) => {
-    // Lance ton scraper en mode single (il faudra ajouter le flag --single dans scraper.js)
-    const proc = childProcess.spawn('node', [path.join(__dirname, '..', 'scripts', 'scraper.js'), '--single', game.url], {
-      cwd: path.join(__dirname, '..'),
-      windowsHide: true,
-    });
-
-    proc.stdout.on('data', (d) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('download-progress', d.toString());
-      }
-    });
-    
-    proc.on('close', async (code) => {
-      if (code === 0 && fs.existsSync(zipPath)) {
-        resolve({ status: 'downloaded', path: zipPath });
-      } else {
-        resolve({ status: 'error', message: `Le téléchargement a échoué (code ${code})` });
-      }
-    });
-  });
-});
-
-// 3. Lancer le jeu (extraction + exécution)
-ipcMain.handle('launch-game', async (event, game) => {
-  const slug = slugify(game.title);
-  const zipPath = path.join(DOWNLOAD_DIR, `${slug}.zip`);
-  const gameDir = path.join(INSTALL_DIR, slug);
-
-  if (!fs.existsSync(gameDir)) {
-    if (!fs.existsSync(zipPath)) {
-      return { status: 'error', message: 'Fichier zip introuvable.' };
-    }
-    try {
-      const zip = new AdmZip(zipPath);
-      zip.extractAllTo(gameDir, true);
-    } catch (err) {
-      return { status: 'error', message: `Extraction échouée: ${err.message}` };
-    }
-  }
-
-  const exe = findExe(gameDir);
-  if (!exe) return { status: 'error', message: 'Aucun .exe trouvé dans l’archive' };
-
-  try {
-    const child = childProcess.spawn(exe, [], {
-      cwd: path.dirname(exe),
-      detached: true,
-      stdio: 'ignore',
-    });
-    child.unref();
-    return { status: 'launched', exe };
-  } catch (err) {
-    return { status: 'error', message: err.message };
-  }
-});
-
-module.exports = { createWindow, send };
+        [plan.presetField]: plan.p
