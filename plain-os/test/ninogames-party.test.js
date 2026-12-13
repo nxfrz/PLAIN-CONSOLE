@@ -61,7 +61,7 @@ function createService() {
   const service = partyModule.createPartyService({
     platform: 'win32',
     arch: 'x64',
-    path,
+    path: path.posix,
     fs,
     spawn,
     bundledDir: '/bundle/easytier',
@@ -102,7 +102,7 @@ test('EasyTier n’est pas déclaré présent lorsque les chemins attendus sont 
   ]);
   const service = partyModule.createPartyService({
     platform: 'win32',
-    path,
+    path: path.posix,
     fs: {
       existsSync: (target) => directories.has(target),
       statSync: () => ({ isFile: () => false }),
@@ -121,7 +121,7 @@ test('EasyTier déjà présent dans le PATH est réutilisé sans le recopier', (
   ]);
   const service = partyModule.createPartyService({
     platform: 'win32',
-    path,
+    path: path.posix,
     fs: { existsSync: (target) => files.has(target) },
     bundledDir: '/bundle',
     userDataDir: '/plain',
