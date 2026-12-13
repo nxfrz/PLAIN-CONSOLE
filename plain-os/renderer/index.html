@@ -8,6 +8,7 @@
   <title>Plain OS</title>
   <link rel="icon" href="assets/logo-mark.png" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="multiplayer.css" />
 </head>
 <body>
   <aside id="sidebar" aria-label="Navigation Plain OS">
@@ -57,6 +58,78 @@
         <button class="btn btn-ghost" data-focusable data-action="library-refresh">Actualiser</button>
         <button class="btn btn-ghost" data-focusable data-action="open-catalog">Catalogue</button>
       </div>
+    </section>
+
+    <!-- ----------------------------------------------------------- Multijoueur -->
+    <section class="view" id="view-multiplayer" data-view="multiplayer" hidden>
+      <div class="page-heading multiplayer-heading">
+        <div><p class="eyebrow">JEUX LOCAUX · PARTY LAN</p><h1 class="view-title">Multijoueur</h1></div>
+        <button class="btn btn-ghost" data-focusable data-action="multiplayer-refresh">Actualiser les jeux</button>
+      </div>
+      <p id="multiplayer-platform-warning" class="hint" hidden></p>
+      <p id="multiplayer-library-message" class="hint" aria-live="polite" hidden></p>
+      <button id="multiplayer-configure-library" class="btn btn-ghost" data-focusable data-action="pick-ninogames-library" hidden>Configurer la bibliothèque NinoGames…</button>
+
+      <section class="multiplayer-network-card" aria-labelledby="party-network-title">
+        <div class="multiplayer-network-heading">
+          <div>
+            <p class="eyebrow">RÉSEAU PRIVÉ</p>
+            <h2 id="party-network-title">EasyTier Party</h2>
+            <p id="party-network-message" class="hint">Vérification d’EasyTier…</p>
+          </div>
+          <span id="party-network-badge" class="multiplayer-status-badge">Vérification</span>
+        </div>
+        <div id="easytier-progress" class="multiplayer-progress" hidden>
+          <p id="easytier-progress-message" class="hint"></p>
+          <div class="progress"><div id="easytier-progress-bar"></div></div>
+        </div>
+        <div class="actions multiplayer-network-actions">
+          <button class="btn btn-secondary" data-focusable data-action="easytier-install">Préparer EasyTier</button>
+          <button class="btn btn-primary" data-focusable data-action="party-host">Créer une party</button>
+        </div>
+        <div class="multiplayer-join-row">
+          <label class="field">
+            <span>Code de party</span>
+            <input id="party-join-code" data-focusable type="text" inputmode="text" maxlength="21" autocomplete="off" placeholder="abcd1234-ef56ab78cdef" />
+          </label>
+          <button class="btn btn-secondary" data-focusable data-action="party-join">Rejoindre</button>
+        </div>
+        <p id="party-action-error" class="multiplayer-error" aria-live="polite" hidden></p>
+
+        <section id="party-connected-panel" class="multiplayer-connected" hidden>
+          <div class="multiplayer-session-summary">
+            <div><span>Rôle</span><strong id="party-role-label">—</strong></div>
+            <div><span>Adresse du réseau</span><strong id="party-host-address">—</strong></div>
+            <div id="party-code-wrap" hidden><span>Code à partager</span><strong id="party-code-value" class="party-code-value">—</strong></div>
+          </div>
+          <div class="multiplayer-game-controls">
+            <label class="field">
+              <span>Jeu de la party</span>
+              <select id="multiplayer-game-select" data-focusable></select>
+            </label>
+            <div id="multiplayer-game-settings" class="multiplayer-game-settings"></div>
+          </div>
+          <div class="actions multiplayer-game-actions">
+            <button id="multiplayer-game-action" class="btn btn-primary" data-focusable data-action="multiplayer-game-action">Démarrer</button>
+            <button class="btn btn-ghost" data-focusable data-action="party-leave">Quitter la party</button>
+          </div>
+          <p id="multiplayer-game-hint" class="hint" aria-live="polite"></p>
+          <div class="multiplayer-members">
+            <div class="multiplayer-members-heading"><h3>Membres</h3><span id="party-member-count">0</span></div>
+            <div id="party-member-list" class="multiplayer-member-list"></div>
+            <p id="party-member-empty" class="hint">En attente des autres joueurs…</p>
+          </div>
+        </section>
+      </section>
+
+      <section class="multiplayer-mod-section">
+        <div class="store-section-heading">
+          <div><p class="eyebrow">DÉTECTION LOCALE</p><h2>Jeux et mods compatibles</h2></div>
+        </div>
+        <p class="hint">Seuls les jeux et mods déjà installés sont détectés. Plain OS ne télécharge aucun jeu, mod ou serveur de jeu.</p>
+        <div id="multiplayer-mod-list" class="multiplayer-mod-grid"></div>
+      </section>
+      <p class="multiplayer-footnote">Les cartes indiquent séparément les mods détectés et les composants manquants. EasyTier est un outil réseau tiers; son démarrage peut être refusé si le système ne dispose pas déjà des permissions nécessaires. Plain OS n’affiche pas d’invite UAC et ne prend pas en charge Wine/Proton.</p>
     </section>
 
     <!-- ----------------------------------------------------------- Accueil store -->

@@ -41,7 +41,8 @@ Plain OS is available in two forms:
 - Windows executable launching.
 - Linux application catalogue prototype.
 - Plain OS update checking and downloading.
-- NinoGames version information integration.
+- NinoGames version information and installed-library integration on Windows.
+- Windows-only detection and host/join flows for six locally installed NinoGames mods.
 
 ## Platforms
 
@@ -144,16 +145,25 @@ Plain OS is an experimental project. Current limitations include:
 - Controller support remains experimental.
 - The catalogue and application launching still require real-device validation.
 - Updates can be checked and downloaded, but are not automatically installed.
+- NinoGames multiplayer is Windows-only; Linux and Wine/Proton are not supported.
+- EasyTier may fail if Windows does not already allow its virtual network adapter; Plain OS does not request UAC elevation.
+- The NinoGames multiplayer flow has unit tests, but no real Windows party has been validated.
 
 The Windows version and Linux ISO are separate implementations with different capabilities.
 
 ## NinoGames Integration
 
-Plain OS includes a read-only integration for NinoGames.
+Plain OS can retrieve version information and release notes from `version.json`,
+read the local NinoGames library, and launch games that are already installed.
+It also detects the local files for six supported mods: IW4x, H1-Mod, CoD4x,
+CoD2x, RageCoop and GTA Connected. The Windows app can create or join a
+private EasyTier party and launch the selected local mod.
 
-It can retrieve and display version information and release notes from `version.json`.
-
-It does not currently integrate NinoGames games or its download/update system.
+Plain OS does not download or install games, mods, or game servers. EasyTier is
+the only optional download; it is fetched from its official GitHub release only
+after the user requests a party or selects **Prepare EasyTier**. It runs without
+UAC elevation. Hosting RageCoop or GTA Connected also requires the corresponding
+dedicated server to be present already.
 
 More information: [NinoGames Integration](integrations/ninogames/README.md).
 

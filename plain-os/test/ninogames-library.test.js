@@ -62,6 +62,7 @@ test('normalizeLibrary importe uniquement les jeux installés avec un exe dans l
     title: 'Space Game',
     kind: 'windows',
     path: executable,
+    installDir,
     args: ['--windowed', '-language', 'fr'],
     cover: 'https://example.org/space.jpg',
     description: '',

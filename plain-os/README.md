@@ -33,10 +33,11 @@ les `.exe` comme artefact de workflow. Voir [../docs/WINDOWS.md](../docs/WINDOWS
 
 ## Tests
 
-La suite `node:test` couvre 62 cas : store, lanceur (Linux/AppImage/Windows simulé),
-les sources de jeux, les manifestes du catalogue, les transferts vérifiés,
-l'updater, le mapping manette, le suivi NinoGames et l'import de sa bibliothèque. Les tests ne remplacent pas
-les validations sur un PC Windows, une VM Debian ou une manette réelle.
+La suite `node:test` couvre le stockage, les lanceurs, les sources de jeux, le
+catalogue, les transferts, les mises à jour, les manettes et l’intégration
+NinoGames (détection locale, préparation des arguments de party et réseau
+EasyTier simulé). Ces tests unitaires ne remplacent pas une partie réelle sur
+un PC Windows ni un essai de l’ISO Debian.
 
 ## Modules
 
@@ -52,6 +53,9 @@ les validations sur un PC Windows, une VM Debian ou une manette réelle.
 | `lib/transfer.js` | Téléchargements en flux, empreinte SHA-256 et progression |
 | `lib/ninogames.js` | Suivi de la version du lanceur NinoGames |
 | `lib/ninogames-library.js` | Lecture en lecture seule des jeux installés dans NinoGames sous Windows |
+| `lib/ninogames-multiplayer.js` | Détection locale d’IW4x, H1-Mod, CoD4x, CoD2x, RageCoop et GTA Connected; préparation des lancements hôte/client |
+| `lib/ninogames-party.js` | Réseau privé EasyTier, téléchargement à la demande du seul outil réseau et gestion de session |
+| `lib/multiplayermod.json` | Ports, cartes, arguments de lancement et champs serveur (sans liens d’installation de jeux/mods) |
 | `lib/gamepad.js` | Mapping manette (logique pure et tests unitaires) |
 | `lib/dev-watcher.js` | Rechargement à chaud du rendu en mode développement |
 | `renderer/` | Interface HTML/CSS/JS et marque utilisateur |
@@ -66,9 +70,19 @@ les validations sur un PC Windows, une VM Debian ou une manette réelle.
 - Le catalogue demande les listes SteamRIP et AnkerGames, conserve un cache
   de six heures et ouvre uniquement les fiches web de ces sources. Il ne résout
   pas leurs liens de fichiers et ne télécharge pas les jeux listés.
-- Sous Windows, l'intégration NinoGames lit la bibliothèque locale et lance
-  uniquement des `.exe` déjà installés ; elle ne télécharge ni ne met à jour
-  les jeux. Les mises à jour du lanceur sont proposées via sa page de release.
+- Sous Windows, l’intégration NinoGames lit la bibliothèque locale et lance
+  uniquement des `.exe` déjà installés. Le multijoueur recherche aussi les
+  marqueurs des six mods pris en charge; il ne télécharge ni jeux, ni mods, ni
+  serveurs de jeu. GTA V/IV ne peuvent héberger que si leur serveur dédié existe
+  déjà dans le dossier attendu.
+- EasyTier est le seul binaire optionnel téléchargé, après action de l’utilisateur,
+  depuis une release GitHub officielle vers les données de Plain OS. Il démarre
+  sans élévation ni `taskkill` global; si Windows exige des droits pour créer
+  son adaptateur, Plain OS signale l’échec et ne déclenche pas d’invite UAC. Le
+  relais configuré par NinoGames est `225284.xyz:11010` (tiers).
+- L’ISO Debian ne lance pas ces `.exe` et aucune prise en charge Wine/Proton n’est
+  établie. Les tests simulent EasyTier et les chemins Windows; aucune partie
+  réelle n’a encore été validée sur un PC Windows.
 - Le build Windows est non signé et peut déclencher SmartScreen.
 - Aucun build Windows ou test end-to-end n'a été réalisé dans le sandbox ; la
   CI Windows doit confirmer la création des artefacts avant distribution.

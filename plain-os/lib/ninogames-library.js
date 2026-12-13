@@ -73,6 +73,7 @@ function normalizeEntry(id, entry, options = {}) {
     title,
     kind: 'windows',
     path: resolvedExecutable,
+    installDir: resolvedInstallDir,
     args: parseLaunchArgs(entry.launchArgs),
     cover: safeCover(entry.coverImage),
     description: '',

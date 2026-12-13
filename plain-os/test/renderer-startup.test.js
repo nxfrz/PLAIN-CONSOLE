@@ -49,6 +49,24 @@ test('la navigation Accueil, Parcourir et Bibliothèque est câblée', () => {
   assert.match(renderer, /search\.addEventListener\('input',[\s\S]*?showView\('browse'\)/);
 });
 
+test('la page Multijoueur est reliée au pont IPC et ne propose que des mods locaux détectés', () => {
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  const multiplayer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'ninogames-multiplayer.js'), 'utf8');
+  assert.match(html, /id="view-multiplayer" data-view="multiplayer"/);
+  assert.match(html, /id="multiplayer-mod-list"/);
+  assert.match(html, /id="party-join-code"/);
+  assert.match(renderer, /\{ id: 'multiplayer', label: 'Multijoueur'/);
+  assert.match(renderer, /plain\.getMultiplayerMods\(\)/);
+  assert.match(renderer, /plain\.hostParty\(\)/);
+  assert.match(renderer, /plain\.joinParty\(code\)/);
+  assert.match(preload, /getMultiplayerMods:.*multiplayer:mods/);
+  assert.match(main, /ipcMain\.handle\('multiplayer:game:host'/);
+  assert.match(main, /ipcMain\.handle\('multiplayer:game:join'/);
+  assert.match(multiplayer, /detectInstalledMods/);
+  assert.match(multiplayer, /mod\.requiredFiles/);
+  assert.match(multiplayer, /Les exécutables multijoueur NinoGames sont des applications Windows/);
+});
+
 test('les jeux NinoGames installés sont jouables depuis l’accueil sans modifier leurs fichiers', () => {
   assert.match(html, /id="home-nino-installed" hidden/);
   assert.match(html, /id="home-nino-setup" hidden/);

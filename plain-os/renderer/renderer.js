@@ -13,6 +13,7 @@ const TABS = [
   { id: 'catalog', label: 'Accueil', icon: '⌂' },
   { id: 'browse', label: 'Parcourir', icon: '⌕' },
   { id: 'library', label: 'Bibliothèque', icon: '▤' },
+  { id: 'multiplayer', label: 'Multijoueur', icon: '♧' },
   { id: 'updates', label: 'Mises à jour', icon: '↻' },
   { id: 'settings', label: 'Paramètres', icon: '⚙' },
 ];
@@ -23,6 +24,18 @@ const state = {
   settings: {},
   settingsReady: false,
   ninogamesLibraryMessage: '',
+  multiplayerMods: [],
+  multiplayerSupported: false,
+  multiplayerMessage: '',
+  multiplayerLibraryFound: false,
+  party: { status: 'idle', installed: false, role: null },
+  partyMembers: [],
+  partyActionBusy: false,
+  partyMembersTimer: null,
+  partyRefreshRevision: 0,
+  multiplayerRefreshRevision: 0,
+  easyTierProgress: null,
+  selectedMultiplayerModId: null,
   catalog: [],
   catalogSources: {},
   catalogPage: 1,
@@ -322,6 +335,7 @@ function showView(id) {
     state.updatesStarted = true;
     checkUpdates();
   }
+  if (id === 'multiplayer') void refreshMultiplayer();
   if (id === 'settings') renderSettings();
 }
 
@@ -856,9 +870,512 @@ async function pickNinoGamesLibrary() {
     state.settings = { ...state.settings, ...settings };
     renderSettings();
     await refreshGames();
+    await refreshMultiplayer();
     toast('Bibliothèque NinoGames configurée');
   } catch (error) {
     toast(`Configuration impossible : ${error.message}`);
+  }
+}
+
+const PARTY_CODE_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{12}$/i;
+
+function setPartyActionError(message) {
+  const node = $('#party-action-error');
+  if (!node) return;
+  node.textContent = message || '';
+  node.hidden = !message;
+}
+
+function currentMultiplayerMod() {
+  return state.multiplayerMods.find((mod) => mod.id === state.selectedMultiplayerModId) ||
+    state.multiplayerMods.find((mod) => mod.installed) || null;
+}
+
+function renderEasyTierStatus() {
+  const badge = $('#party-network-badge');
+  const message = $('#party-network-message');
+  const installButton = $('[data-action="easytier-install"]');
+  const hostButton = $('[data-action="party-host"]');
+  const joinRow = $('.multiplayer-join-row');
+  const connected = state.party.status === 'connected';
+  const supported = state.multiplayerSupported;
+
+  if (badge) {
+    badge.classList.toggle('is-online', connected);
+    badge.classList.toggle('is-error', state.party.status === 'error');
+    badge.textContent = !supported
+      ? 'Windows uniquement'
+      : connected
+        ? 'Party connectée'
+        : state.party.status === 'connecting'
+          ? 'Connexion…'
+          : state.party.installed
+            ? 'EasyTier prêt'
+            : 'EasyTier absent';
+  }
+  if (message) {
+    message.textContent = !supported
+      ? state.multiplayerMessage || 'Le multijoueur NinoGames nécessite des exécutables Windows.'
+      : connected
+        ? state.party.role === 'host'
+          ? 'Votre réseau privé est actif. Partagez le code affiché avec les autres joueurs.'
+          : 'Vous êtes connecté au réseau privé de l’hôte.'
+        : state.party.status === 'connecting'
+          ? 'Démarrage du réseau privé et vérification de l’adresse EasyTier…'
+          : state.party.status === 'error'
+            ? state.party.error || 'EasyTier n’a pas pu démarrer.'
+            : state.party.installed
+              ? 'EasyTier est présent. Créez une party ou saisissez le code partagé par l’hôte.'
+              : 'EasyTier sera téléchargé depuis sa release GitHub officielle, uniquement après votre action.';
+  }
+  if (installButton) {
+    installButton.hidden = !supported || state.party.installed;
+    installButton.disabled = state.partyActionBusy || Boolean(state.party.installing);
+    installButton.textContent = state.party.installing || state.partyActionBusy && state.easyTierProgress
+      ? 'Préparation…'
+      : 'Préparer EasyTier';
+  }
+  if (hostButton) {
+    hostButton.hidden = !supported || connected;
+    hostButton.disabled = !supported || !state.party.installed || state.partyActionBusy;
+  }
+  if (joinRow) joinRow.hidden = !supported || connected;
+  const joinButton = $('[data-action="party-join"]');
+  if (joinButton) joinButton.disabled = !supported || !state.party.installed || state.partyActionBusy;
+
+  const progress = $('#easytier-progress');
+  const progressMessage = $('#easytier-progress-message');
+  const progressBar = $('#easytier-progress-bar');
+  if (progress) progress.hidden = !state.easyTierProgress;
+  if (progressMessage) progressMessage.textContent = state.easyTierProgress?.msg || '';
+  if (progressBar) {
+    progressBar.style.width = state.easyTierProgress && Number.isFinite(state.easyTierProgress.pct)
+      ? `${Math.max(0, Math.min(100, state.easyTierProgress.pct))}%`
+      : state.easyTierProgress?.phase === 'extracting'
+        ? '100%'
+        : '0%';
+  }
+}
+
+function makeMultiplayerField(label, control, hintText = '') {
+  const field = el('label', { class: 'field multiplayer-field' }, [
+    el('span', { text: label }),
+    control,
+  ]);
+  if (hintText) field.appendChild(el('small', { class: 'hint', text: hintText }));
+  return field;
+}
+
+function renderMultiplayerGameSettings(mod) {
+  const wrap = $('#multiplayer-game-settings');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  if (!mod || state.party.role !== 'host') return;
+
+  const partyConfig = mod.party || {};
+  if (partyConfig.launchMode === 'devmap') {
+    const mapSelect = el('select', { dataset: { focusable: '', mpField: 'map' } });
+    for (const map of (partyConfig.maps || [])) {
+      mapSelect.appendChild(el('option', { value: map.id, text: map.name || map.id }));
+    }
+    mapSelect.value = partyConfig.defaultMap || (partyConfig.maps?.[0]?.id || '');
+    wrap.appendChild(makeMultiplayerField('Carte', mapSelect));
+
+    for (const [key, label, fallback, max] of [
+      ['timelimit', 'Limite de temps (minutes)', partyConfig.defaultTimelimit ?? 0, 999],
+      ['scorelimit', 'Limite de score', partyConfig.defaultScorelimit ?? 250, 99999],
+    ]) {
+      const input = el('input', {
+        type: 'number', min: '0', max: String(max), step: '1', value: String(fallback),
+        dataset: { focusable: '', mpField: key },
+      });
+      wrap.appendChild(makeMultiplayerField(label, input));
+    }
+    return;
+  }
+
+  const schema = partyConfig.hostFields || partyConfig.serverFields || [];
+  for (const rawDef of schema) {
+    const def = typeof rawDef === 'string' ? { key: rawDef, label: rawDef, type: 'number' } : rawDef;
+    if (!def || typeof def.key !== 'string') continue;
+    if (def.type === 'bool') {
+      const input = el('input', {
+        type: 'checkbox',
+        dataset: { focusable: '', mpField: def.key, mpType: 'bool' },
+      });
+      input.checked = def.default !== false;
+      const field = el('label', { class: 'field field-check multiplayer-field' }, [
+        input,
+        el('span', { text: def.label || def.key }),
+      ]);
+      if (def.hint) field.appendChild(el('small', { class: 'hint', text: def.hint }));
+      wrap.appendChild(field);
+    } else {
+      const input = el('input', {
+        type: 'number',
+        min: String(def.min ?? 0),
+        max: String(def.max ?? 999999),
+        step: String(def.step || 1),
+        value: String(def.default ?? 0),
+        dataset: { focusable: '', mpField: def.key, mpType: 'number' },
+      });
+      wrap.appendChild(makeMultiplayerField(def.label || def.key, input, def.hint || ''));
+    }
+  }
+}
+
+function renderMultiplayerGameSelector() {
+  const select = $('#multiplayer-game-select');
+  const action = $('#multiplayer-game-action');
+  if (!select || !action) return;
+  const installed = state.multiplayerMods.filter((mod) => mod.installed && mod.supported !== false);
+  select.innerHTML = '';
+  if (!installed.length) {
+    select.appendChild(el('option', { value: '', text: 'Aucun mod compatible détecté' }));
+    select.disabled = true;
+    state.selectedMultiplayerModId = null;
+    renderMultiplayerGameSettings(null);
+    action.disabled = true;
+    action.textContent = state.party.role === 'host' ? 'Démarrer la partie' : 'Rejoindre le jeu';
+    return;
+  }
+
+  select.disabled = false;
+  if (!installed.some((mod) => mod.id === state.selectedMultiplayerModId)) {
+    state.selectedMultiplayerModId = installed[0].id;
+  }
+  for (const mod of installed) {
+    select.appendChild(el('option', { value: mod.id, text: `${mod.name} — ${mod.gameTitle}` }));
+  }
+  select.value = state.selectedMultiplayerModId;
+  select.onchange = () => {
+    state.selectedMultiplayerModId = select.value;
+    renderMultiplayerGameSelector();
+  };
+
+  const mod = currentMultiplayerMod();
+  renderMultiplayerGameSettings(mod);
+  const isHost = state.party.role === 'host';
+  action.textContent = isHost ? 'Démarrer la partie' : 'Rejoindre le jeu';
+  action.disabled = state.partyActionBusy || !mod || (isHost ? !mod.hostAvailable : !mod.joinAvailable);
+  const hint = $('#multiplayer-game-hint');
+  if (hint && mod && isHost && !mod.hostAvailable) hint.textContent = mod.hostMissingReason || 'Le serveur hôte déjà installé est introuvable.';
+  else if (hint && mod && !isHost) hint.textContent = 'Choisissez le même jeu que l’hôte. Certains jeux ouvrent leur menu réseau avec l’adresse déjà renseignée.';
+  else if (hint) hint.textContent = '';
+}
+
+function renderMultiplayerMembers() {
+  const list = $('#party-member-list');
+  const count = $('#party-member-count');
+  const empty = $('#party-member-empty');
+  if (!list || !count || !empty) return;
+  list.innerHTML = '';
+  const members = state.partyMembers.slice().sort((a, b) => {
+    const hostIp = state.party.hostIp || '10.244.244.1';
+    if (a.ip === hostIp && b.ip !== hostIp) return -1;
+    if (b.ip === hostIp && a.ip !== hostIp) return 1;
+    return String(a.ip).localeCompare(String(b.ip));
+  });
+  count.textContent = String(members.length);
+  empty.hidden = members.length > 0;
+  for (const member of members) {
+    const isHost = member.ip === (state.party.hostIp || '10.244.244.1');
+    const isSelf = Boolean(member.isSelf) || member.ip === state.party.selfIp;
+    const name = member.hostname || (isSelf ? 'Cet appareil' : 'Joueur');
+    const meta = el('div', { class: 'multiplayer-member-meta' }, [
+      el('strong', { text: name }),
+      el('span', { text: member.ip || '—' }),
+    ]);
+    const badges = el('div', { class: 'multiplayer-member-badges' });
+    if (isHost) badges.appendChild(el('span', { class: 'multiplayer-member-badge', text: 'Hôte' }));
+    if (isSelf) badges.appendChild(el('span', { class: 'multiplayer-member-badge is-self', text: 'Vous' }));
+    list.appendChild(el('div', { class: 'multiplayer-member' }, [
+      el('span', { class: 'multiplayer-member-avatar', text: (name[0] || 'J').toUpperCase() }),
+      meta,
+      badges,
+      member.latencyMs ? el('span', { class: 'multiplayer-member-ping', text: `${member.latencyMs} ms` }) : null,
+    ]));
+  }
+}
+
+function ensurePartyMemberPolling() {
+  const connected = state.party.status === 'connected' && typeof plain.getPartyMembers === 'function';
+  if (connected && !state.partyMembersTimer) {
+    state.partyMembersTimer = setInterval(() => { void refreshPartyMembers(); }, 3000);
+    void refreshPartyMembers();
+  } else if (!connected && state.partyMembersTimer) {
+    clearInterval(state.partyMembersTimer);
+    state.partyMembersTimer = null;
+    state.partyMembers = [];
+  }
+}
+
+async function refreshPartyMembers() {
+  if (state.party.status !== 'connected') return;
+  try {
+    const result = await plain.getPartyMembers();
+    state.partyMembers = result && Array.isArray(result.members) ? result.members : [];
+  } catch {
+    state.partyMembers = [];
+  }
+  renderMultiplayerMembers();
+}
+
+function renderMultiplayerMods() {
+  const list = $('#multiplayer-mod-list');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const mod of state.multiplayerMods) {
+    const statusText = mod.supported === false
+      ? 'Windows uniquement'
+      : mod.installed
+        ? 'Détecté · déjà installé'
+        : 'Non détecté';
+    const status = el('span', {
+      class: `multiplayer-mod-status${mod.installed ? ' is-ready' : ''}`,
+      text: statusText,
+    });
+    const mapCount = (mod.party?.maps || []).length;
+    const detail = mod.installed
+      ? `${mapCount ? `${mapCount} cartes` : 'Mode réseau'}${mod.party?.port ? ` · port ${mod.party.port}` : ''}`
+      : (mod.missingReason || state.multiplayerMessage || 'Mod non détecté.');
+    const card = el('article', { class: `multiplayer-mod-card${mod.installed ? ' is-ready' : ''}` }, [
+      el('div', { class: 'multiplayer-mod-card-top' }, [
+        el('div', {}, [el('h3', { text: mod.name }), el('p', { class: 'multiplayer-mod-game', text: mod.gameTitle })]),
+        status,
+      ]),
+      el('p', { class: 'multiplayer-mod-tagline', text: mod.tagline || '' }),
+      el('p', { class: mod.installed ? 'multiplayer-mod-detail' : 'multiplayer-mod-missing', text: detail }),
+    ]);
+    if (mod.installed && mod.supported !== false) {
+      card.appendChild(el('button', {
+        class: 'btn btn-ghost multiplayer-mod-launch',
+        dataset: { focusable: '', action: 'multiplayer-mod-launch', modId: mod.id },
+        text: 'Lancer le mod',
+      }));
+      if (mod.hostMissingReason) card.appendChild(el('p', { class: 'multiplayer-mod-missing', text: mod.hostMissingReason }));
+    }
+    list.appendChild(card);
+  }
+  if (!state.multiplayerMods.length) {
+    list.appendChild(el('p', { class: 'empty', text: state.multiplayerMessage || 'Aucun jeu multijoueur configuré.' }));
+  }
+}
+
+function renderMultiplayer() {
+  const platformWarning = $('#multiplayer-platform-warning');
+  const libraryMessage = $('#multiplayer-library-message');
+  const configureButton = $('#multiplayer-configure-library');
+  const supported = state.multiplayerSupported;
+  if (platformWarning) {
+    platformWarning.textContent = supported ? '' : state.multiplayerMessage;
+    platformWarning.hidden = supported;
+  }
+  if (libraryMessage) {
+    libraryMessage.textContent = !supported || (state.multiplayerLibraryFound && !state.multiplayerMessage)
+      ? ''
+      : (state.multiplayerMessage || 'Bibliothèque NinoGames introuvable. Sélectionnez sudata.json pour détecter vos jeux locaux.');
+    libraryMessage.hidden = !libraryMessage.textContent;
+  }
+  if (configureButton) configureButton.hidden = !supported || (state.multiplayerLibraryFound && !state.multiplayerMessage);
+  renderEasyTierStatus();
+
+  const connectedPanel = $('#party-connected-panel');
+  const connected = state.party.status === 'connected';
+  if (connectedPanel) connectedPanel.hidden = !connected;
+  const roleLabel = $('#party-role-label');
+  const hostAddress = $('#party-host-address');
+  const codeWrap = $('#party-code-wrap');
+  const codeValue = $('#party-code-value');
+  if (roleLabel) roleLabel.textContent = state.party.role === 'host' ? 'Hôte' : 'Joueur';
+  if (hostAddress) hostAddress.textContent = `${state.party.hostIp || '10.244.244.1'}:${currentMultiplayerMod()?.party?.port || 'LAN'}`;
+  if (codeWrap) codeWrap.hidden = !connected || state.party.role !== 'host';
+  if (codeValue) codeValue.textContent = state.party.code || 'Code indisponible';
+  renderMultiplayerGameSelector();
+  renderMultiplayerMembers();
+  ensurePartyMemberPolling();
+  renderMultiplayerMods();
+}
+
+let multiplayerRefreshInProgress = false;
+async function refreshMultiplayer() {
+  if (multiplayerRefreshInProgress || typeof plain.getMultiplayerMods !== 'function') return;
+  multiplayerRefreshInProgress = true;
+  const revision = ++state.multiplayerRefreshRevision;
+  try {
+    const [modsResult, partyResult] = await Promise.allSettled([
+      plain.getMultiplayerMods(),
+      typeof plain.getPartyState === 'function' ? plain.getPartyState() : Promise.resolve(null),
+    ]);
+    if (revision !== state.multiplayerRefreshRevision) return;
+    if (modsResult.status === 'fulfilled' && modsResult.value) {
+      state.multiplayerMods = Array.isArray(modsResult.value.mods) ? modsResult.value.mods : [];
+      state.multiplayerSupported = modsResult.value.supported === true;
+      state.multiplayerMessage = modsResult.value.message || '';
+      state.multiplayerLibraryFound = Boolean(modsResult.value.libraryFound);
+    } else if (modsResult.status === 'rejected') {
+      state.multiplayerMessage = `Détection impossible : ${modsResult.reason?.message || modsResult.reason}`;
+    }
+    if (partyResult.status === 'fulfilled' && partyResult.value) state.party = partyResult.value;
+    else if (partyResult.status === 'rejected') console.error('État EasyTier indisponible:', partyResult.reason);
+    renderMultiplayer();
+  } finally {
+    multiplayerRefreshInProgress = false;
+  }
+}
+
+function updatePartyState(partyState) {
+  if (!partyState || typeof partyState !== 'object') return;
+  state.party = partyState;
+  renderMultiplayer();
+}
+
+function updateEasyTierProgress(progress) {
+  state.easyTierProgress = progress || null;
+  renderEasyTierStatus();
+  if (progress && ['done', 'error'].includes(progress.phase)) {
+    setTimeout(() => {
+      if (state.easyTierProgress === progress) {
+        state.easyTierProgress = null;
+        void refreshMultiplayer();
+      }
+    }, 1800);
+  }
+}
+
+async function prepareEasyTier() {
+  setPartyActionError('');
+  state.partyActionBusy = true;
+  renderMultiplayer();
+  try {
+    const result = await plain.installEasyTier();
+    if (result && result.error) throw new Error(result.error);
+    state.party = await plain.getPartyState();
+    toast('EasyTier prêt.');
+  } catch (error) {
+    setPartyActionError(error.message || String(error));
+  } finally {
+    state.partyActionBusy = false;
+    await refreshMultiplayer();
+  }
+}
+
+async function createMultiplayerParty() {
+  setPartyActionError('');
+  state.partyActionBusy = true;
+  state.party = { ...state.party, status: 'connecting' };
+  renderMultiplayer();
+  try {
+    const result = await plain.hostParty();
+    state.party = await plain.getPartyState();
+    if (result && result.error) throw new Error(result.error);
+    setPartyActionError('');
+    toast('Party créée. Partagez le code affiché.');
+  } catch (error) {
+    state.party = await plain.getPartyState().catch(() => state.party);
+    setPartyActionError(error.message || String(error));
+  } finally {
+    state.partyActionBusy = false;
+    renderMultiplayer();
+  }
+}
+
+async function joinMultiplayerParty() {
+  const input = $('#party-join-code');
+  const code = input ? input.value.trim() : '';
+  if (!PARTY_CODE_PATTERN.test(code)) {
+    setPartyActionError('Code invalide. Format attendu : abcd1234-ef56ab78cdef.');
+    return;
+  }
+  setPartyActionError('');
+  state.partyActionBusy = true;
+  state.party = { ...state.party, status: 'connecting' };
+  renderMultiplayer();
+  try {
+    const result = await plain.joinParty(code);
+    state.party = await plain.getPartyState();
+    if (result && result.error) throw new Error(result.error);
+    if (input) input.value = '';
+    toast('Connecté à la party.');
+  } catch (error) {
+    state.party = await plain.getPartyState().catch(() => state.party);
+    setPartyActionError(error.message || String(error));
+  } finally {
+    state.partyActionBusy = false;
+    renderMultiplayer();
+  }
+}
+
+async function leaveMultiplayerParty() {
+  setPartyActionError('');
+  state.partyActionBusy = true;
+  renderMultiplayer();
+  try {
+    const result = await plain.leaveParty();
+    if (result && result.error) throw new Error(result.error);
+    state.party = await plain.getPartyState();
+    state.partyMembers = [];
+    $('#multiplayer-game-hint').textContent = '';
+    toast('Party quittée.');
+  } catch (error) {
+    setPartyActionError(error.message || String(error));
+  } finally {
+    state.partyActionBusy = false;
+    await refreshMultiplayer();
+  }
+}
+
+function readMultiplayerGameOptions(mod) {
+  const input = { modId: mod.id };
+  const wrap = $('#multiplayer-game-settings');
+  if (!wrap) return input;
+  for (const field of $$('[data-mp-field]', wrap)) {
+    const key = field.dataset.mpField;
+    if (key === 'map') input.map = field.value;
+    else if (field.type === 'checkbox' || field.dataset.mpType === 'bool') {
+      (input.fields ||= {})[key] = Boolean(field.checked);
+    } else {
+      (input.fields ||= {})[key] = Number(field.value);
+      if (mod.party?.launchMode === 'devmap') input[key] = Number(field.value);
+    }
+  }
+  return input;
+}
+
+async function runMultiplayerGameAction() {
+  const mod = currentMultiplayerMod();
+  if (!mod) return;
+  setPartyActionError('');
+  state.partyActionBusy = true;
+  renderMultiplayerGameSelector();
+  const options = readMultiplayerGameOptions(mod);
+  try {
+    const result = state.party.role === 'host'
+      ? await plain.hostMultiplayerGame(options)
+      : await plain.joinMultiplayerGame(mod.id);
+    if (result && result.error) throw new Error(result.error);
+    const hint = $('#multiplayer-game-hint');
+    if (hint) hint.textContent = result.hint || (state.party.role === 'host'
+      ? `Serveur actif sur ${result.ip || state.party.hostIp}:${result.port || mod.party?.port}.`
+      : `Lancement de ${mod.name} vers l’hôte ${result.ip || state.party.hostIp}:${result.port || mod.party?.port}.`);
+    toast(state.party.role === 'host' ? 'Partie démarrée.' : 'Jeu lancé vers l’hôte.');
+  } catch (error) {
+    setPartyActionError(error.message || String(error));
+  } finally {
+    state.partyActionBusy = false;
+    renderMultiplayerGameSelector();
+  }
+}
+
+async function launchMultiplayerMod(modId) {
+  const mod = state.multiplayerMods.find((entry) => entry.id === modId);
+  if (!mod || !mod.installed) return;
+  try {
+    await plain.launchMultiplayerGame(modId);
+    toast(`${mod.name} lancé.`);
+  } catch (error) {
+    setPartyActionError(error.message || String(error));
+    showView('multiplayer');
   }
 }
 
@@ -1200,6 +1717,11 @@ function bindGlobalActions() {
   document.addEventListener('keydown', (event) => {
     const tag = (event.target.tagName || '').toLowerCase();
     const inField = tag === 'input' || tag === 'textarea' || tag === 'select';
+    if (event.key === 'Enter' && event.target.id === 'party-join-code') {
+      event.preventDefault();
+      void joinMultiplayerParty();
+      return;
+    }
     if (event.ctrlKey && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       setFocus($('#catalog-search'));
@@ -1264,7 +1786,7 @@ function bindGlobalActions() {
     state.settings[key] = value;
     plain.setSettings({ [key]: value })
       .then(() => {
-        if (key === 'ninogamesLibraryPath') return refreshGames();
+        if (key === 'ninogamesLibraryPath') return Promise.all([refreshGames(), refreshMultiplayer()]);
         return undefined;
       })
       .catch(() => {});
@@ -1277,10 +1799,31 @@ function runAction(action, actionNode = null) {
       addGameFlow();
       break;
     case 'library-refresh':
-      refreshGames();
+      Promise.all([refreshGames(), refreshMultiplayer()]);
       break;
     case 'pick-ninogames-library':
       pickNinoGamesLibrary();
+      break;
+    case 'multiplayer-refresh':
+      refreshMultiplayer();
+      break;
+    case 'easytier-install':
+      prepareEasyTier();
+      break;
+    case 'party-host':
+      createMultiplayerParty();
+      break;
+    case 'party-join':
+      joinMultiplayerParty();
+      break;
+    case 'party-leave':
+      leaveMultiplayerParty();
+      break;
+    case 'multiplayer-game-action':
+      runMultiplayerGameAction();
+      break;
+    case 'multiplayer-mod-launch':
+      if (actionNode) launchMultiplayerMod(actionNode.dataset.modId);
       break;
     case 'open-catalog':
       showView('catalog');
@@ -1401,6 +1944,26 @@ initializeShell();
     plain.onGameEnded(() => {
       void refreshGames().catch((error) => console.error('Erreur de rafraîchissement :', error));
     });
+    if (typeof plain.onPartyState === 'function') plain.onPartyState(updatePartyState);
+    if (typeof plain.onPartyEvent === 'function') {
+      plain.onPartyEvent((event) => {
+        if (event && event.type === 'error' && event.message) setPartyActionError(event.message);
+        if (event && event.type === 'exit') void refreshMultiplayer();
+      });
+    }
+    if (typeof plain.onEasyTierProgress === 'function') plain.onEasyTierProgress(updateEasyTierProgress);
+    if (typeof plain.onMultiplayerGameEnded === 'function') {
+      plain.onMultiplayerGameEnded((event) => {
+        if (event && event.error) setPartyActionError(`Le jeu s’est fermé avec une erreur : ${event.error}`);
+      });
+    }
+    if (typeof plain.onMultiplayerServerEnded === 'function') {
+      plain.onMultiplayerServerEnded((event) => {
+        if (event && state.party.status === 'connected') {
+          setPartyActionError('Le serveur dédié de la party s’est arrêté.');
+        }
+      });
+    }
 
     const [infoResult, settingsResult] = await Promise.allSettled([
       withTimeout(() => plain.info(), 'Lecture des informations'),
@@ -1457,6 +2020,7 @@ initializeShell();
 
     // La lecture du stockage ne doit pas bloquer l’affichage du catalogue.
     void refreshGames().catch((error) => console.error('Erreur de chargement de la bibliothèque :', error));
+    void refreshMultiplayer().catch((error) => console.error('Erreur de détection multijoueur :', error));
   } catch (error) {
     showStartupError(error);
   }

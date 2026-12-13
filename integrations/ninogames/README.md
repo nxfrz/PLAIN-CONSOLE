@@ -35,14 +35,33 @@ ouvre sa page de release. Cela concerne **le lanceur NinoGames seulement**.
 Plain OS ne l'installe pas automatiquement et ne gère pas les mises à jour
 individuelles des jeux.
 
-## Ce qui n'est pas intégré
+## Multijoueur local
 
-- Le dépôt NinoGames ne contient pas la bibliothèque des fichiers de jeux ; son
-  lanceur parcourt des sources tierces. Plain OS ne les scrape pas et ne lance
-  pas leurs téléchargements.
-- Aucun jeu NinoGames n'est inclus dans Plain OS ou dans ses installateurs.
-- Le projet NinoGames n'indique pas de licence autorisant la redistribution de
-  son code ou de ses ressources ; Plain OS ne les bundle pas.
+L’onglet **Multijoueur** recherche uniquement dans les dossiers des jeux déjà
+installés les exécutables et marqueurs de ces six configurations NinoGames :
+IW4x, H1-Mod, CoD4x, CoD2x, RageCoop/GTA V et GTA Connected/GTA IV. Le bouton
+**Lancer le mod** n’apparaît que si les fichiers attendus sont présents. Les
+cartes non détectées restent désactivées; Plain OS ne télécharge ni jeux, ni
+mods, ni composants de jeu.
 
-Cette intégration donne accès uniquement aux exécutables déjà présents sur le
-PC. Vérifiez que vous avez le droit d'utiliser les jeux et leurs fichiers.
+Pour créer ou rejoindre une party, Plain OS utilise EasyTier et le relais
+`tcp://225284.xyz:11010` repris de la configuration NinoGames. L’archive EasyTier
+officielle n’est téléchargée qu’après action de l’utilisateur, dans les données
+de Plain OS. Le core est démarré directement par l’utilisateur courant : il
+n’y a ni `Start-Process -Verb RunAs`, ni invite UAC, ni arrêt global d’un
+processus EasyTier tiers. Si Windows refuse la création de l’adaptateur virtuel,
+la connexion échoue explicitement; Plain OS ne contourne pas cette permission.
+
+L’hébergement GTA V et GTA IV exige également que le serveur dédié soit déjà
+présent : RageCoop dans le dossier du jeu, ou GTA Connected dans
+`%APPDATA%\\NinoGames\\gtac-server`. Aucun serveur ne sera téléchargé. Pour
+RageCoop, l’adresse est préremplie et le joueur ouvre le menu F9 pour se
+connecter; GTA Connected est lancé avec son URI de connexion. Les jeux et mods
+sont exécutés par leurs propres `.exe` installés.
+
+Le flux est réservé à l’application Windows. L’ISO Debian ne lance pas les
+exécutables Windows et aucune compatibilité Wine/Proton n’est revendiquée. La
+configuration et les flux de party ont été adaptés du dépôt
+[`nino-exe/NinoGames`](https://github.com/nino-exe/NinoGames) avec l’autorisation
+fournie par l’utilisateur; aucun binaire de jeu ou de mod NinoGames n’est
+redistribué.

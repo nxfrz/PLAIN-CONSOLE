@@ -9,6 +9,8 @@
 
 const path = require('path');
 const fs = require('fs');
+const childProcess = require('child_process');
+const os = require('os');
 const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker, net } = require('electron');
 
 // Répertoire de données : sur l'ISO live on force /home/plain/.plain-os.
@@ -32,6 +34,15 @@ const updater = require('./lib/updater');
 const { watchDevelopmentFiles } = require('./lib/dev-watcher');
 const ninogames = require('./lib/ninogames');
 const ninogamesLibrary = require('./lib/ninogames-library');
+const ninogamesMultiplayer = require('./lib/ninogames-multiplayer');
+const { createPartyService } = require('./lib/ninogames-party');
+const party = createPartyService({
+  app,
+  net,
+  platform: process.platform,
+  arch: os.arch(),
+  env: process.env,
+});
 
 let mainWindow = null;
 let powerBlocker = null;
@@ -418,6 +429,286 @@ ipcMain.handle('ninogames:launchGame', async (_e, externalId) => {
   } catch (error) {
     throw new Error(`Impossible de lancer « ${game.title} » : ${error.message}`);
   }
+});
+
+// ----------------------------------------------------- Multijoueur NinoGames
+
+let activeMultiplayerServer = null;
+let activeMultiplayerServerModId = null;
+let multiplayerHostClientTimer = null;
+
+function getMultiplayerLibrary() {
+  const library = ninogamesLibrary.readLibraryFile(getNinoGamesLibraryPath(), { platform: process.platform });
+  const detected = ninogamesMultiplayer.detectInstalledMods(library.games || [], {
+    platform: process.platform,
+    env: process.env,
+    appDataPath: app.getPath('appData'),
+    path: path.win32,
+  });
+  return {
+    ...detected,
+    libraryFound: Boolean(library.found),
+    libraryMessage: library.message || '',
+    message: detected.supported ? (library.message || '') : detected.message,
+  };
+}
+
+function getInstalledMultiplayerMod(modId) {
+  if (process.platform !== 'win32') throw new Error(ninogamesMultiplayer.NOT_SUPPORTED_MESSAGE);
+  if (typeof modId !== 'string' || !modId) throw new Error('Identifiant du mod invalide.');
+  const result = getMultiplayerLibrary();
+  const mod = result.mods.find((entry) => entry.id === modId);
+  if (!mod) throw new Error('Mod multijoueur inconnu.');
+  if (!mod.installed || !mod.exePath) throw new Error(mod.missingReason || 'Mod non détecté comme installé.');
+  return mod;
+}
+
+function restoreMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function waitForChildSpawn(child, label) {
+  return new Promise((resolve, reject) => {
+    const onSpawn = () => {
+      child.removeListener('error', onError);
+      resolve();
+    };
+    const onError = (error) => {
+      child.removeListener('spawn', onSpawn);
+      reject(new Error(`${label} : ${error.message}`));
+    };
+    child.once('spawn', onSpawn);
+    child.once('error', onError);
+  });
+}
+
+async function launchMultiplayerExecutable(exePath, args, cwd, options = {}) {
+  if (process.platform !== 'win32') throw new Error(ninogamesMultiplayer.NOT_SUPPORTED_MESSAGE);
+  await fs.promises.access(exePath, fs.constants.R_OK);
+  const hideWindow = options.hideWindow !== false;
+  const trackServer = options.trackServer === true;
+  const modId = options.modId || '';
+  const child = childProcess.spawn(exePath, (args || []).map(String), {
+    cwd,
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: hideWindow,
+  });
+
+  let ended = false;
+  let windowHidden = false;
+  const restore = () => {
+    ended = true;
+    if (windowHidden) {
+      windowHidden = false;
+      restoreMainWindow();
+    }
+  };
+  child.once('exit', (code) => {
+    if (hideWindow) restore();
+    if (modId && !trackServer) send('multiplayer:gameEnded', { modId, code });
+  });
+  child.once('error', (error) => {
+    restore();
+    if (trackServer && activeMultiplayerServer === child) {
+      activeMultiplayerServer = null;
+      activeMultiplayerServerModId = null;
+    }
+    if (modId) send('multiplayer:gameEnded', { modId, error: error.message });
+  });
+  if (trackServer) {
+    activeMultiplayerServer = child;
+    activeMultiplayerServerModId = modId;
+    child.once('exit', (code) => {
+      if (activeMultiplayerServer !== child) return;
+      activeMultiplayerServer = null;
+      activeMultiplayerServerModId = null;
+      send('multiplayer:serverEnded', { modId, code });
+    });
+  }
+
+  await waitForChildSpawn(child, `Démarrage impossible (${path.win32.basename(exePath)})`);
+  child.unref();
+  if (hideWindow && !ended && mainWindow && !mainWindow.isDestroyed()) {
+    windowHidden = true;
+    mainWindow.hide();
+  }
+  return { pid: child.pid, child };
+}
+
+async function stopMultiplayerServer() {
+  if (multiplayerHostClientTimer) {
+    clearTimeout(multiplayerHostClientTimer);
+    multiplayerHostClientTimer = null;
+  }
+  const child = activeMultiplayerServer;
+  activeMultiplayerServer = null;
+  activeMultiplayerServerModId = null;
+  if (!child || child.exitCode !== null) return true;
+  try { child.kill('SIGTERM'); } catch { /* ignore */ }
+  const exited = await new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.removeListener('exit', onExit);
+      resolve(value);
+    };
+    const onExit = () => finish(true);
+    const timer = setTimeout(() => finish(false), 2500);
+    child.once('exit', onExit);
+    if (child.exitCode !== null) finish(true);
+  });
+  if (!exited) {
+    try { child.kill(); } catch { /* ignore */ }
+  }
+  return exited;
+}
+
+function partyEvent(event) {
+  send('multiplayer:partyEvent', event);
+  if (event && event.type === 'exit') send('multiplayer:partyState', party.getState());
+}
+
+function partyProgress(progress) {
+  send('multiplayer:easytierProgress', progress);
+}
+
+ipcMain.handle('multiplayer:mods', async () => getMultiplayerLibrary());
+ipcMain.handle('multiplayer:party:state', async () => party.getState());
+ipcMain.handle('multiplayer:party:install', async () => {
+  if (process.platform !== 'win32') return { error: ninogamesMultiplayer.NOT_SUPPORTED_MESSAGE };
+  const result = await party.ensureEasyTierInstalled(partyProgress);
+  send('multiplayer:partyState', party.getState());
+  return result;
+});
+ipcMain.handle('multiplayer:party:host', async () => {
+  if (process.platform !== 'win32') return { error: ninogamesMultiplayer.NOT_SUPPORTED_MESSAGE };
+  const result = await party.hostParty(partyEvent, partyProgress);
+  send('multiplayer:partyState', party.getState());
+  return result;
+});
+ipcMain.handle('multiplayer:party:join', async (_e, code) => {
+  if (process.platform !== 'win32') return { error: ninogamesMultiplayer.NOT_SUPPORTED_MESSAGE };
+  const result = await party.joinParty(code, partyEvent, partyProgress);
+  send('multiplayer:partyState', party.getState());
+  return result;
+});
+ipcMain.handle('multiplayer:party:members', async () => {
+  if (party.getState().status !== 'connected') return { ok: true, members: [] };
+  return party.listMembers();
+});
+ipcMain.handle('multiplayer:party:leave', async () => {
+  await stopMultiplayerServer();
+  const result = await party.leaveParty();
+  send('multiplayer:partyState', party.getState());
+  return result;
+});
+
+ipcMain.handle('multiplayer:game:launch', async (_e, modId) => {
+  const mod = getInstalledMultiplayerMod(modId);
+  try {
+    const { pid } = await launchMultiplayerExecutable(mod.exePath, [], mod.id === 'gtac'
+      ? path.win32.dirname(mod.exePath)
+      : mod.gameDir, { modId: mod.id });
+    return { ok: true, pid };
+  } catch (error) {
+    throw new Error(`Impossible de lancer ${mod.name} : ${error.message}`);
+  }
+});
+
+ipcMain.handle('multiplayer:game:host', async (_e, input = {}) => {
+  const currentParty = party.getState();
+  if (currentParty.status !== 'connected' || currentParty.role !== 'host') {
+    return { error: 'Créez une party et attendez la connexion réseau avant d’héberger une partie.' };
+  }
+  let mod;
+  let plan;
+  try {
+    mod = getInstalledMultiplayerMod(input.modId);
+    plan = ninogamesMultiplayer.buildHostPlan(mod, input);
+  } catch (error) {
+    return { error: error.message };
+  }
+
+  try {
+    if (plan.type === 'listen-server') {
+      const { pid } = await launchMultiplayerExecutable(plan.exePath, plan.args, plan.cwd, { modId: mod.id });
+      return { ok: true, pid, ip: currentParty.hostIp, port: plan.port, map: plan.map, hint: plan.hint };
+    }
+
+    await stopMultiplayerServer();
+    const partyConfig = mod.party || {};
+    if (mod.id === 'ragecoop') {
+      const serverFields = ninogamesMultiplayer.buildRageCoopServerSettings(mod, input.fields || {});
+      const settingsPath = path.win32.join(mod.serverDir, partyConfig.serverSettingsFile || 'Settings.xml');
+      ninogamesMultiplayer.writeXmlFields(settingsPath, serverFields, 'Settings', fs);
+
+      const presetPath = path.win32.resolve(mod.gameDir, ...String(partyConfig.presetFile).split(/[\\/]/));
+      if (!ninogamesMultiplayer.isInsideDirectory(mod.gameDir, presetPath, path.win32)) {
+        throw new Error('Chemin de configuration RageCoop invalide.');
+      }
+      ninogamesMultiplayer.writeXmlFields(presetPath, {
+        [partyConfig.presetField || 'LastServerAddress']: `127.0.0.1:${plan.port}`,
+      }, partyConfig.presetRoot || 'Settings', fs);
+    } else if (mod.id === 'gtac') {
+      const serverFile = path.win32.join(mod.serverDir, partyConfig.serverSettingsFile || 'server.xml');
+      fs.mkdirSync(path.win32.dirname(serverFile), { recursive: true });
+      fs.writeFileSync(serverFile, ninogamesMultiplayer.renderGtacServerXml(mod, input.fields || {}), 'utf8');
+    }
+
+    const { child, pid } = await launchMultiplayerExecutable(plan.exePath, plan.args, plan.cwd, {
+      hideWindow: false,
+      trackServer: true,
+      modId: mod.id,
+    });
+    const serverChild = child;
+    multiplayerHostClientTimer = setTimeout(async () => {
+      multiplayerHostClientTimer = null;
+      if (activeMultiplayerServer !== serverChild || serverChild.exitCode !== null) return;
+      try {
+        await launchMultiplayerExecutable(plan.clientExePath, plan.clientArgs, plan.clientCwd, { modId: mod.id });
+        send('multiplayer:hostClientStarted', { modId: mod.id });
+      } catch (error) {
+        send('multiplayer:partyEvent', { type: 'error', message: `Le serveur tourne, mais le client hôte n’a pas démarré : ${error.message}` });
+      }
+    }, plan.warmupMs);
+    multiplayerHostClientTimer.unref?.();
+    return { ok: true, pid, ip: currentParty.hostIp, port: plan.port, server: true, hint: plan.hint };
+  } catch (error) {
+    await stopMultiplayerServer();
+    return { error: error.message };
+  }
+});
+
+ipcMain.handle('multiplayer:game:join', async (_e, modId) => {
+  const currentParty = party.getState();
+  if (currentParty.status !== 'connected') return { error: 'Rejoignez une party avant de lancer le jeu.' };
+  if (currentParty.role === 'host') return { error: 'Vous hébergez cette party. Utilisez « Démarrer la partie ».' };
+
+  let mod;
+  let plan;
+  try {
+    mod = getInstalledMultiplayerMod(modId);
+    plan = ninogamesMultiplayer.buildJoinPlan(mod);
+    if (plan.type === 'preset') {
+      ninogamesMultiplayer.writeXmlFields(plan.presetPath, {
+        [plan.presetField]: plan.presetValue,
+      }, plan.presetRoot, fs);
+    }
+    const { pid } = await launchMultiplayerExecutable(plan.exePath, plan.args, plan.cwd, { modId: mod.id });
+    return { ok: true, pid, ip: currentParty.hostIp, port: plan.port, hint: plan.hint };
+  } catch (error) {
+    return { error: error.message };
+  }
+});
+
+app.once('will-quit', () => {
+  void stopMultiplayerServer();
+  void party.leaveParty();
 });
 
 // ------------------------------------------------------------------ IPC power
