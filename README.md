@@ -1,10 +1,22 @@
 # PLAIN OS
 
-\<p align="center">   \<strong>A minimal gaming console experience.\</strong>   \<br />   A black & white gaming interface designed for simplicity. \</p>
+<p align="center">
+  <strong>A minimal gaming console experience.</strong>
+  <br />
+  A black & white gaming interface designed for simplicity.
+</p>
 
-\<p align="center">   \<img src="brand/logo-mark.png" alt="Plain OS Logo" width="120" /> \</p>
+<p align="center">
+  <img src="brand/logo-mark.png" alt="Plain OS Logo" width="120" />
+</p>
 
-\<p align="center">   \<a href="[https://github.com/nxfrz/PLAIN-CONSOLE/releases](https://github.com/nxfrz/PLAIN-CONSOLE/releases)">Downloads\</a>   ·   \<a href="docs/GUIDE.md">Documentation\</a>   ·   \<a href="[https://github.com/nxfrz/PLAIN-CONSOLE/issues](https://github.com/nxfrz/PLAIN-CONSOLE/issues)">Issues\</a> \</p>
+<p align="center">
+  <a href="https://github.com/nxfrz/PLAIN-CONSOLE/releases">Downloads</a>
+  ·
+  <a href="docs/GUIDE.md">Documentation</a>
+  ·
+  <a href="https://github.com/nxfrz/PLAIN-CONSOLE/issues">Issues</a>
+</p>
 
 ---
 
