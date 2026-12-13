@@ -776,4 +776,129 @@ if (!gotLock) {
   });
 }
 
+// ------------------------------------------------------------- IPC Catalogue Local (Games.json)
+
+const AdmZip = require('adm-zip'); // Ajoute ça en haut du fichier avec les autres require
+
+// On pointe vers le fichier games.json à la racine
+const CATALOG_JSON = path.join(__dirname, '..', 'catalog', 'games.json');
+const DOWNLOAD_DIR = path.join(__dirname, '..', 'downloads');
+const INSTALL_DIR = path.join(__dirname, '..', 'installed');
+
+function slugify(str) {
+  return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+function findExe(dir) {
+  let best = null;
+  let maxSize = 0;
+  const walk = (d) => {
+    try {
+      const entries = fs.readdirSync(d, { withFileTypes: true });
+      for (const e of entries) {
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (e.name.toLowerCase().endsWith('.exe')) {
+          const s = fs.statSync(full).size;
+          if (s > maxSize) { maxSize = s; best = full; }
+        }
+      }
+    } catch (err) {}
+  };
+  walk(dir);
+  return best;
+}
+
+// 1. Lire le catalogue
+ipcMain.handle('get-games', async () => {
+  try {
+    if (!fs.existsSync(CATALOG_JSON)) return [];
+    const games = JSON.parse(await fs.promises.readFile(CATALOG_JSON, 'utf8'));
+    
+    // On vérifie l'état réel des fichiers
+    return games.map((g) => {
+      const slug = slugify(g.title);
+      const installedDir = path.join(INSTALL_DIR, slug);
+      const zipPath = path.join(DOWNLOAD_DIR, `${slug}.zip`);
+      let state = 'idle';
+      if (fs.existsSync(installedDir)) state = 'installed';
+      else if (fs.existsSync(zipPath)) state = 'downloaded';
+      return { ...g, state };
+    });
+  } catch (err) {
+    console.error('Erreur lecture catalogue:', err);
+    return [];
+  }
+});
+
+// 2. Lancer l'installation
+ipcMain.handle('install-game', async (event, game) => {
+  const slug = slugify(game.title);
+  const zipPath = path.join(DOWNLOAD_DIR, `${slug}.zip`);
+
+  if (fs.existsSync(zipPath)) {
+    return { status: 'already-downloaded', path: zipPath };
+  }
+
+  if (!game.download_url) {
+    return { status: 'no-url', message: 'Aucun lien de téléchargement dans le catalogue' };
+  }
+
+  return new Promise((resolve) => {
+    // Lance ton scraper en mode single (il faudra ajouter le flag --single dans scraper.js)
+    const proc = childProcess.spawn('node', [path.join(__dirname, '..', 'scripts', 'scraper.js'), '--single', game.url], {
+      cwd: path.join(__dirname, '..'),
+      windowsHide: true,
+    });
+
+    proc.stdout.on('data', (d) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('download-progress', d.toString());
+      }
+    });
+    
+    proc.on('close', async (code) => {
+      if (code === 0 && fs.existsSync(zipPath)) {
+        resolve({ status: 'downloaded', path: zipPath });
+      } else {
+        resolve({ status: 'error', message: `Le téléchargement a échoué (code ${code})` });
+      }
+    });
+  });
+});
+
+// 3. Lancer le jeu (extraction + exécution)
+ipcMain.handle('launch-game', async (event, game) => {
+  const slug = slugify(game.title);
+  const zipPath = path.join(DOWNLOAD_DIR, `${slug}.zip`);
+  const gameDir = path.join(INSTALL_DIR, slug);
+
+  if (!fs.existsSync(gameDir)) {
+    if (!fs.existsSync(zipPath)) {
+      return { status: 'error', message: 'Fichier zip introuvable.' };
+    }
+    try {
+      const zip = new AdmZip(zipPath);
+      zip.extractAllTo(gameDir, true);
+    } catch (err) {
+      return { status: 'error', message: `Extraction échouée: ${err.message}` };
+    }
+  }
+
+  const exe = findExe(gameDir);
+  if (!exe) return { status: 'error', message: 'Aucun .exe trouvé dans l’archive' };
+
+  try {
+    const child = childProcess.spawn(exe, [], {
+      cwd: path.dirname(exe),
+      detached: true,
+      stdio: 'ignore',
+    });
+    child.unref();
+    return { status: 'launched', exe };
+  } catch (err) {
+    return { status: 'error', message: err.message };
+  }
+});
+
 module.exports = { createWindow, send };
