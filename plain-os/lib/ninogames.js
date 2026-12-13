@@ -3,17 +3,11 @@
 /**
  * ninogames.js — pont d'information avec le projet nino-exe/ninogames.
  *
- * ⚠️ Limite claire : NinoGames est un lanceur Electron **Windows** qui
- * indexe des sites de téléchargement tiers (ankergames.net, steamrip.com).
- * Plain OS ne télécharge pas et ne lance pas ces contenus : d'une part le
- * launcher est incompatible avec Linux, d'autre part ces sources posent des
- * problèmes de droit. Ce module se contente donc de **suivre les versions
- * publiées** (version.json du dépôt) pour afficher une notification dans
- * l'écran « Mises à jour », et de convertir un catalogue au format Plain.
- *
- * Pour ajouter des jeux à Plain OS, on utilise un manifeste Simple
- * (catalog/manifest.json) pointant vers des fichiers que vous possédez
- * (AppImage, binaires Linux) ou vers vos propres liens de téléchargement.
+ * NinoGames est un lanceur Electron **Windows** qui indexe des sources tierces.
+ * Ce module gère uniquement le suivi de version du lanceur et la conversion de
+ * manifestes ; il ne télécharge pas les jeux. Un pont séparé lit en lecture
+ * seule la bibliothèque locale NinoGames et peut lancer ses exécutables déjà
+ * installés dans l'édition Windows de Plain OS.
  */
 
 const DEFAULT_REPO = 'nino-exe/ninogames';

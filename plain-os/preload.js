@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('plain', {
 
   // Catalogue
   fetchCatalog: (url) => invoke('catalog:fetch', url),
+  fetchGameSources: (options) => invoke('catalog:sourceLists', options),
   importLocalManifest: (filePath) => invoke('catalog:importLocal', filePath),
   installCatalogEntry: (entry, destDir) => invoke('catalog:install', entry, destDir),
 
@@ -41,8 +42,10 @@ contextBridge.exposeInMainWorld('plain', {
   checkUpdate: () => invoke('update:check'),
   downloadUpdate: (url, destDir, sha256) => invoke('update:download', url, destDir, sha256),
 
-  // NinoGames (suivi de version uniquement)
+  // NinoGames (suivi du lanceur et bibliothèque locale)
   checkNinoGames: () => invoke('ninogames:check'),
+  listNinoGamesGames: () => invoke('ninogames:listGames'),
+  launchNinoGamesGame: (id) => invoke('ninogames:launchGame', id),
 
   // Système
   power: (action) => invoke('system:power', action),

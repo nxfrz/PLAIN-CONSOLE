@@ -9,7 +9,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker, net } = require('electron');
 
 // Répertoire de données : sur l'ISO live on force /home/plain/.plain-os.
 if (process.env.PLAIN_OS_LIVE === '1') {
@@ -24,11 +24,21 @@ if (process.env.PLAIN_OS_DISABLE_GPU === '1') {
 const store = require('./lib/store');
 const launcher = require('./lib/launcher');
 const catalog = require('./lib/catalog');
+const gameSources = require('./lib/game-sources');
+// Même transport de pages que NinoGames : la pile réseau Chromium d’Electron
+// via net.request, plutôt que le fetch Node isolé du moteur Chromium.
+const fetchGameSourcePage = gameSources.createElectronNetFetch(net);
 const updater = require('./lib/updater');
+const { watchDevelopmentFiles } = require('./lib/dev-watcher');
 const ninogames = require('./lib/ninogames');
+const ninogamesLibrary = require('./lib/ninogames-library');
 
 let mainWindow = null;
 let powerBlocker = null;
+let developmentWatcher = null;
+let developmentUpdateTimer = null;
+let developmentRestartPending = false;
+const DEVELOPMENT_UPDATE_DEBOUNCE_MS = 250;
 
 function logStartupIssue(context, error) {
   const detail = error instanceof Error
@@ -45,6 +55,53 @@ function logStartupIssue(context, error) {
     console.error('Impossible d’écrire le journal de démarrage:', logError);
   }
   console.error(line);
+}
+
+function scheduleDevelopmentUpdate(scope, changedFile) {
+  if (app.isPackaged) return;
+  if (scope === 'runtime') developmentRestartPending = true;
+  clearTimeout(developmentUpdateTimer);
+  developmentUpdateTimer = setTimeout(() => {
+    developmentUpdateTimer = null;
+    const restart = developmentRestartPending;
+    developmentRestartPending = false;
+
+    if (restart) {
+      console.info(`[Plain OS dev] ${changedFile} changed; restarting Electron.`);
+      app.relaunch();
+      app.exit(0);
+      return;
+    }
+
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const contents = mainWindow.webContents;
+    if (contents.isDestroyed()) return;
+    console.info(`[Plain OS dev] ${changedFile} changed; reloading the interface.`);
+    try {
+      contents.reloadIgnoringCache();
+    } catch (error) {
+      logStartupIssue('Rechargement de développement impossible', error);
+    }
+  }, DEVELOPMENT_UPDATE_DEBOUNCE_MS);
+}
+
+function startDevelopmentWatcher() {
+  if (app.isPackaged || developmentWatcher) return;
+  developmentWatcher = watchDevelopmentFiles(__dirname, {
+    onRendererChange: (file) => scheduleDevelopmentUpdate('renderer', file),
+    onRuntimeChange: (file) => scheduleDevelopmentUpdate('runtime', file),
+    onError: (error) => logStartupIssue('Surveillance de développement', error),
+  });
+}
+
+function stopDevelopmentWatcher() {
+  clearTimeout(developmentUpdateTimer);
+  developmentUpdateTimer = null;
+  developmentRestartPending = false;
+  if (developmentWatcher) {
+    developmentWatcher.close();
+    developmentWatcher = null;
+  }
 }
 
 function createWindow() {
@@ -208,21 +265,27 @@ ipcMain.handle('app:launch', async (_e, id) => {
 
 ipcMain.handle('app:pickFile', async (_e, opts = {}) => {
   const requested = opts.kind || 'auto';
-  const kind = requested === 'appimage'
-    ? 'appimage'
-    : requested === 'windows' || (requested === 'auto' && process.platform === 'win32')
-      ? 'windows'
-      : 'linux';
-  const filters = kind === 'appimage'
-    ? [{ name: 'AppImage', extensions: ['AppImage', 'appimage'] }, { name: 'Tous', extensions: ['*'] }]
-    : kind === 'windows'
-      ? [{ name: 'Applications Windows', extensions: ['exe'] }, { name: 'Tous', extensions: ['*'] }]
-      : [{ name: 'Exécutables Linux', extensions: ['*'] }];
-  const title = kind === 'appimage'
-    ? 'Choisir un AppImage'
-    : kind === 'windows'
-      ? 'Choisir une application Windows (.exe)'
-      : 'Choisir un programme Linux';
+  const kind = requested === 'json'
+    ? 'json'
+    : requested === 'appimage'
+      ? 'appimage'
+      : requested === 'windows' || (requested === 'auto' && process.platform === 'win32')
+        ? 'windows'
+        : 'linux';
+  const filters = kind === 'json'
+    ? [{ name: 'Fichier JSON', extensions: ['json'] }]
+    : kind === 'appimage'
+      ? [{ name: 'AppImage', extensions: ['AppImage', 'appimage'] }, { name: 'Tous', extensions: ['*'] }]
+      : kind === 'windows'
+        ? [{ name: 'Applications Windows', extensions: ['exe'] }, { name: 'Tous', extensions: ['*'] }]
+        : [{ name: 'Exécutables Linux', extensions: ['*'] }];
+  const title = kind === 'json'
+    ? 'Choisir la bibliothèque NinoGames (sudata.json)'
+    : kind === 'appimage'
+      ? 'Choisir un AppImage'
+      : kind === 'windows'
+        ? 'Choisir une application Windows (.exe)'
+        : 'Choisir un programme Linux';
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile'],
     filters,
@@ -252,6 +315,14 @@ ipcMain.handle('shell:openExternal', async (_e, url) => {
 ipcMain.handle('catalog:fetch', async (_e, url) => {
   const manifest = await catalog.fetchManifest(String(url));
   return manifest;
+});
+
+ipcMain.handle('catalog:sourceLists', async (_e, options) => {
+  return gameSources.fetchGameSources({
+    cacheDir: path.join(store.dataDir(), 'game-catalog-cache'),
+    force: Boolean(options && options.force),
+    fetch: fetchGameSourcePage,
+  });
 });
 
 ipcMain.handle('catalog:importLocal', async (_e, filePath) => {
@@ -287,6 +358,66 @@ ipcMain.handle('update:download', async (_e, url, destDir, sha256) => {
 ipcMain.handle('ninogames:check', async () => {
   const settings = store.getSettings();
   return ninogames.fetchRepoVersion(settings.ninogamesRepo);
+});
+
+function getNinoGamesLibraryPath() {
+  const configured = store.getSettings().ninogamesLibraryPath;
+  if (typeof configured === 'string' && configured.trim()) {
+    const expanded = configured.trim().replace(/%([^%]+)%/g, (match, name) => process.env[name] || match);
+    return path.resolve(expanded);
+  }
+  return ninogamesLibrary.defaultLibraryPath(app.getPath('appData'));
+}
+
+ipcMain.handle('ninogames:listGames', async () =>
+  ninogamesLibrary.readLibraryFile(getNinoGamesLibraryPath(), { platform: process.platform })
+);
+
+ipcMain.handle('ninogames:launchGame', async (_e, externalId) => {
+  if (process.platform !== 'win32') {
+    throw new Error('Les jeux NinoGames ne peuvent être lancés que dans la version Windows de Plain OS.');
+  }
+  if (typeof externalId !== 'string' || !externalId) throw new Error('Identifiant NinoGames invalide');
+
+  const library = ninogamesLibrary.readLibraryFile(getNinoGamesLibraryPath(), { platform: process.platform });
+  const game = library.games.find((entry) => entry.externalId === externalId);
+  if (!game) throw new Error(library.message || 'Jeu NinoGames introuvable ou non installé');
+
+  try {
+    await fs.promises.access(game.path, fs.constants.R_OK);
+    const { pid, child } = launcher.launch(game, { platform: process.platform });
+    let ended = false;
+    let windowHidden = false;
+    const restoreWindow = () => {
+      if (!windowHidden || !mainWindow || mainWindow.isDestroyed()) return;
+      windowHidden = false;
+      mainWindow.show();
+      mainWindow.focus();
+    };
+    const onExit = () => {
+      ended = true;
+      restoreWindow();
+      send('app:gameEnded', game.id);
+    };
+    const onError = () => {
+      ended = true;
+      restoreWindow();
+    };
+
+    child.once('exit', onExit);
+    child.once('error', onError);
+    await new Promise((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
+    if (!ended && mainWindow && !mainWindow.isDestroyed()) {
+      windowHidden = true;
+      mainWindow.hide();
+    }
+    return { ok: true, pid };
+  } catch (error) {
+    throw new Error(`Impossible de lancer « ${game.title} » : ${error.message}`);
+  }
 });
 
 // ------------------------------------------------------------------ IPC power
@@ -341,6 +472,8 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     createWindow();
+    startDevelopmentWatcher();
+    app.once('will-quit', stopDevelopmentWatcher);
     powerBlocker = powerSaveBlocker.start('prevent-display-sleep');
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

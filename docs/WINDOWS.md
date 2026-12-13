@@ -51,11 +51,17 @@ workflow effectue la construction sur un runner Windows propre.
 
 - La version Windows peut ajouter et lancer des programmes **Windows `.exe`**
   que vous choisissez dans la bibliothèque.
+- Elle peut afficher et lancer les jeux déjà installés dans la bibliothèque
+  locale NinoGames. Le chemin standard est
+  `%APPDATA%\NinoGames\sudata.json` ; en mode portable, choisissez `sudata.json`
+  dans les paramètres.
 - Elle ne lance pas les AppImage ni les binaires Linux.
 - L'ISO Debian conserve son rôle : elle lance les programmes Linux x86_64 et
   les AppImage compatibles, pas les jeux Windows (Wine/Proton ne sont pas
   inclus).
-- Le catalogue livré est vide. Plain OS n'embarque aucun jeu NinoGames.
+- Le catalogue récupère les fiches SteamRIP et AnkerGames par réseau, ouvre
+  uniquement leurs pages web et n'embarque aucun fichier de jeu ; Plain OS
+  n'installe aucun jeu de ces listes.
 - Le bouton « Éteindre le PC » reste réservé à l'ISO live Linux ; sous Windows,
   on peut quitter ou redémarrer l'interface sans demander l'arrêt de Windows.
 

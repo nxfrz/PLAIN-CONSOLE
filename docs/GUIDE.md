@@ -149,9 +149,10 @@ Le script `flash-usb.sh` ne crée pas de partition de persistance.
 - **Mettre à jour Plain OS** : reconstruire `Plain.iso`, puis re-flasher la
   clé. L'interface peut vérifier une version et télécharger une archive, mais
   elle ne l'installe pas.
-- **NinoGames** : la vue Mises à jour lit la version publiée et ses notes en
-  lecture seule. Elle ne télécharge pas le launcher Windows, ses jeux, ni ses
-  mises à jour.
+- **NinoGames** : la vue Mises à jour affiche la version publiée du lanceur et
+  ouvre sa page de release. Sous Windows, Plain OS peut aussi lire et lancer les
+  jeux déjà installés depuis la bibliothèque locale ; il ne télécharge ni ne
+  met à jour les jeux.
 - **Jeux pris en charge** : exécutables Linux x86_64 et certaines AppImage.
   Les jeux Windows ne fonctionnent pas (Wine/Proton absents).
 
