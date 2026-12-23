@@ -1,15 +1,9 @@
 'use strict';
-
 /**
  * ninogames.js — pont d'information avec le projet nino-exe/ninogames.
- *
- * NinoGames est un lanceur Electron **Windows** qui indexe des sources tierces.
- * Ce module gère uniquement le suivi de version du lanceur et la conversion de
- * manifestes ; il ne télécharge pas les jeux. Un pont séparé lit en lecture
- * seule la bibliothèque locale NinoGames et peut lancer ses exécutables déjà
- * installés dans l'édition Windows de Plain OS.
+ * Plain OS ne télécharge pas et ne lance pas ces contenus : il suit
+ * les versions publiées (version.json) et convertit un catalogue.
  */
-
 const DEFAULT_REPO = 'nino-exe/ninogames';
 const RAW_BASE = (repo) => `https://raw.githubusercontent.com/${repo}/main`;
 
@@ -28,9 +22,7 @@ function releasePageUrl(downloadUrl, repo = DEFAULT_REPO) {
           return url.href;
         }
       }
-    } catch {
-      /* lien non exploitable : repli vers la page des releases du dépôt */
-    }
+    } catch { /* repli */ }
   }
   return `https://github.com/${repo}/releases`;
 }
@@ -64,10 +56,6 @@ async function fetchRepoVersion(repo = DEFAULT_REPO, opts = {}) {
   }
 }
 
-/**
- * Convertit une liste simple de jeux en manifeste Plain.
- * Chaque élément : { id, title, kind, path?, url?, sha256?, cover?, description? }
- */
 function toPlainManifest(name, games) {
   return {
     name: name || 'Catalogue importé',
@@ -75,22 +63,15 @@ function toPlainManifest(name, games) {
     updated: new Date().toISOString().slice(0, 10),
     games: games.map((g, i) => ({
       id: g.id || `import-${i + 1}`,
-      title: String(g.title || g.id || `Jeu ${i + 1}`),
-      kind: ['linux', 'appimage', 'catalog'].includes(g.kind) ? g.kind : 'linux',
-      url: g.url || null,
+      title: g.title || `Jeu ${i + 1}`,
+      kind: g.kind || 'linux',
       path: g.path || null,
+      url: g.url || null,
       sha256: g.sha256 || null,
       cover: g.cover || null,
       description: g.description || '',
-      source: g.source || 'import',
     })),
   };
 }
 
-module.exports = {
-  DEFAULT_REPO,
-  RAW_BASE,
-  releasePageUrl,
-  fetchRepoVersion,
-  toPlainManifest,
-};
+module.exports = { fetchRepoVersion, releasePageUrl, toPlainManifest, DEFAULT_REPO };
