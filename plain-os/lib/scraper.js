@@ -1,6 +1,8 @@
-// plain-os/lib/scraper.js
 'use strict';
-
+/**
+ * scraper.js — scraping AnkerGames + SteamUnlocked et résolution du lien d'archive.
+ * Ne modifie aucun jeu : il produit des listes d'objets { url, title, image, source }.
+ */
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
 async function fetchPage(url, extraHeaders = {}) {
@@ -29,9 +31,9 @@ function parseAnkerGames(html) {
   const parts = html.split('<div class="game-card');
   for (let i = 1; i < parts.length; i++) {
     const chunk = parts[i];
-    const hrefM  = chunk.match(/href="(https?:\/\/ankergames\.net\/game\/[^"]+)"/);
+    const hrefM = chunk.match(/href="(https?:\/\/ankergames\.net\/game\/[^"]+)"/);
     const titleM = chunk.match(/<h3[^>]*>([^<]+)<\/h3>/);
-    const imgM   = chunk.match(/<img[^>]+src="([^"]+)"/);
+    const imgM = chunk.match(/<img[^>]+src="([^"]+)"/);
     if (hrefM && titleM) {
       games.push({
         url: hrefM[1],
@@ -49,10 +51,10 @@ function parseSteamUnlocked(html) {
   const parts = html.split('<div class="cover-item');
   for (let i = 1; i < parts.length; i++) {
     const chunk = parts[i];
-    const hrefM  = chunk.match(/href="(https?:\/\/steamunlocked\.org\/[^"]+)"/);
+    const hrefM = chunk.match(/href="(https?:\/\/steamunlocked\.org\/[^"]+)"/);
     const titleM = chunk.match(/cover-item-content__title">\s*([^<]+)/)
-                || chunk.match(/<h2[^>]*>([\s\S]*?)<\/h2>/);
-    const imgM   = chunk.match(/src="(https:\/\/steamunlocked\.org\/wp-content\/uploads\/[^"]+)"/);
+      || chunk.match(/<h2[^>]*>([\s\S]*?)<\/h2>/);
+    const imgM = chunk.match(/src="(https:\/\/steamunlocked\.org\/wp-content\/uploads\/[^"]+)"/);
     if (hrefM && titleM) {
       const raw = decodeEntities(titleM[1].trim());
       const verM = raw.match(/^(.*?)\s*(\([^)]+\))\s*$/);
@@ -71,7 +73,6 @@ function parseSteamUnlocked(html) {
 async function search(query, source = 'both') {
   const results = [];
   const q = encodeURIComponent(query);
-
   if (source === 'both' || source === 'ankergames') {
     try {
       const r = await fetchPage(`https://ankergames.net/?s=${q}`);
@@ -87,7 +88,6 @@ async function search(query, source = 'both') {
   return results;
 }
 
-// Motifs de liens directs d'archive
 const DOWNLOAD_PATTERNS = [
   /https?:\/\/uploadhaven\.com\/download\/[a-f0-9]+/i,
   /https?:\/\/(?:bzzhr\.to|megadb\.net|datanodes\.to|gofile\.io)\/[^\s"']+/i,
@@ -100,13 +100,12 @@ async function resolveDownloadUrl(pageUrl, html) {
     const m = html.match(re);
     if (m) return { ok: true, url: m[0] };
   }
-  const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
+  const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   for (const h of hrefs) {
     for (const re of DOWNLOAD_PATTERNS) {
       if (re.test(h)) return { ok: true, url: h };
     }
   }
-  // AnkerGames : page intermédiaire /download/<token>
   const tokenM = html.match(/\/download\/([a-zA-Z0-9]+)/);
   if (tokenM) {
     try {
@@ -120,4 +119,4 @@ async function resolveDownloadUrl(pageUrl, html) {
   return { ok: false, error: 'Aucun lien de téléchargement trouvé dans la page.' };
 }
 
-module.exports = { search, resolveDownloadUrl, fetchPage };
+module.exports = { search, resolveDownloadUrl, fetchPage, parseAnkerGames, parseSteamUnlocked };
