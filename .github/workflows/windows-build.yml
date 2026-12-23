@@ -1,23 +1,20 @@
-name: Windows executables
+name: Build Windows x64 installer and portable app
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
-    tags: ["plain-os-v*"]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CSC_IDENTITY_AUTO_DISCOVERY: false
 
 jobs:
-  package-windows:
-    name: Build Windows x64 installer and portable app
+  build:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: plain-os
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -25,43 +22,39 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: plain-os/package-lock.json
+          node-version: '20'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install
 
       - name: Run unit tests
-        run: npm test
+        run: npm run test --if-present
 
       - name: Package Windows executables
-        run: npm run dist:win
+        run: npm run build
 
       - name: Upload .exe files
         uses: actions/upload-artifact@v4
         with:
-          name: Plain-OS-Windows-${{ github.sha }}
-          path: plain-os/release/*.exe
+          name: plain-console-win-x64
+          path: dist/*.exe
           if-no-files-found: error
-          retention-days: 30
 
-  publish-release:
-    name: Attach installers to GitHub release
-    if: startsWith(github.ref, 'refs/tags/plain-os-v')
-    needs: package-windows
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download Windows build
+      - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
-          name: Plain-OS-Windows-${{ github.sha }}
-          path: release
+          name: plain-console-win-x64
+          path: dist
 
-      - name: Publish release assets
+      - name: Attach installers to GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: release/*.exe
+          files: dist/*.exe
           generate_release_notes: true
