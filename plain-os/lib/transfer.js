@@ -1,5 +1,4 @@
 'use strict';
-
 /** Écrit un corps Fetch de façon incrémentale (sans garder l'archive en RAM). */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -11,7 +10,6 @@ const { pipeline } = require('node:stream/promises');
 async function streamResponseToFile(body, filePath, opts = {}) {
   if (!body) throw new Error('Réponse sans corps (streaming indisponible)');
   await fsp.mkdir(path.dirname(filePath), { recursive: true });
-
   const hash = crypto.createHash('sha256');
   let bytes = 0;
   const meter = new Transform({
@@ -22,13 +20,10 @@ async function streamResponseToFile(body, filePath, opts = {}) {
       try {
         if (typeof opts.onProgress === 'function') opts.onProgress(bytes);
         callback(null, data);
-      } catch (err) {
-        callback(err);
-      }
+      } catch (err) { callback(err); }
     },
   });
   const input = typeof body.getReader === 'function' ? Readable.fromWeb(body) : body;
-
   try {
     await pipeline(input, meter, fs.createWriteStream(filePath, { flags: 'wx' }));
     return { bytes, sha256: hash.digest('hex') };
