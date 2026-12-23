@@ -1,44 +1,46 @@
 {
-  "name": "plainos",
-  "version": "1.1.6",
-  "description": "PlainOS — Free PC Game Downloader",
-  "author": "plainos",
+  "name": "plain-os",
+  "version": "0.1.2",
+  "private": true,
+  "productName": "Plain OS",
+  "description": "Interface de console de jeux minimaliste noir et blanc pour Plain OS",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable"
+    "test": "node --test test/*.test.js",
+    "dist:win": "electron-builder --win --x64",
+    "dist:win:nsis": "electron-builder --win nsis --x64",
+    "dist:win:portable": "electron-builder --win portable --x64"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "com.plainos.app",
-    "productName": "PlainOS",
-    "directories": { "output": "release" },
-    "files": [
-      "main.js", "preload.js", "party.js", "store.js", "tracker.js",
-      "renderer/**/*", "multiplayermod.json", "resources/icon.ico", "package.json"
-    ],
+    "appId": "io.github.nxfrz.plainos",
+    "productName": "Plain OS",
     "asar": true,
-    "extraResources": [
-      { "from": "resources/7zip", "to": "7zip" },
-      { "from": "resources/aria2", "to": "aria2" },
-      { "from": "resources/easytier", "to": "easytier" },
-      { "from": "resources/goldberg", "to": "goldberg" },
-      { "from": "resources/updater", "to": "updater" },
-      { "from": "resources/yt-dlp", "to": "yt-dlp" }
-    ],
+    "directories": { "output": "release" },
+    "files": ["main.js", "preload.js", "lib/**/*", "renderer/**/*", "package.json"],
     "win": {
-      "target": [{ "target": "portable", "arch": ["x64"] }],
-      "icon": "resources/icon.ico"
+      "icon": "../brand/logo.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
     },
     "portable": {
-      "artifactName": "PlainOS-${version}-portable.exe"
+      "artifactName": "${productName}-Portable-${version}-${arch}.${ext}"
     }
-  },
-  "dependencies": {
-    "discord-rpc": "^4.0.1",
-    "steam-shortcut-editor": "^3.1.3"
-  },
-  "devDependencies": {
-    "electron": "^43.4.0",
-    "electron-builder": "^26.15.3"
   }
 }
