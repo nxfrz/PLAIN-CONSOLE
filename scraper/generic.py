@@ -1,4 +1,4 @@
-"""WordPress-style catalog walker + sitemap fallback + 2-hop download interstitial."""
+"""WordPress-style catalog walker + sitemap fallback + 2-hop interstitial."""
 import re
 from urllib.parse import urljoin, urlparse
 
@@ -6,12 +6,11 @@ from lxml import etree
 
 from . import parse
 
-# Non-game paths — block early.
 BLOCKLIST = re.compile(
     r"/(?:about|contact|privacy|policy|terms|dmca|report|abuse|donate|faq|"
     r"request|requests|request-game|how-to-download|how-to-install|"
     r"search|login|register|signin|author|tag|category|feed|"
-    r"wp-[^/]+|page|comment|dashboard|profile|account|tags|category|"
+    r"wp-[^/]+|page|comment|dashboard|profile|account|tags|"
     r"reviews?|news|blog)(?:/|$)",
     re.IGNORECASE,
 )
@@ -48,7 +47,6 @@ def _looks_like_game_slug(url):
 def _enumerate_game_urls(s, base):
     host = urlparse(base).netloc.lower()
     out = {}
-    # Tier 1: post-title anchors — the reliable signal on WP catalogs.
     for sel in ("h2.entry-title a", "h3.entry-title a",
                 "h2.post-title a", "h3.post-title a",
                 "article h2 a", "article h3 a"):
@@ -64,7 +62,6 @@ def _enumerate_game_urls(s, base):
                 out[_norm(clean)] = clean
         if out:
             return out
-    # Tier 2: every anchor, slug-filtered.
     for a in s.find_all("a", href=True):
         full = urljoin(base, a["href"])
         if urlparse(full).netloc.lower() != host:
@@ -76,7 +73,6 @@ def _enumerate_game_urls(s, base):
 
 
 def _sitemap_urls(sess, base):
-    """Fallback: enumerate post URLs from common WordPress sitemaps."""
     candidates = ["/sitemap_index.xml", "/sitemap.xml",
                   "/wp-sitemap.xml", "/sitemap-index.xml"]
     found = {}
@@ -89,8 +85,8 @@ def _sitemap_urls(sess, base):
             root = etree.fromstring(xml.encode("utf-8"))
         except Exception:
             continue
-        # Sitemap index → recurse into children
-        locs = [el.text for el in root.iter() if el.tag.endswith("loc") and el.text]
+        locs = [el.text for el in root.iter()
+                if el.tag.endswith("loc") and el.text]
         children = [u for u in locs if u.endswith(".xml")]
         posts = [u for u in locs if not u.endswith(".xml")]
         for child in children[:20]:
@@ -109,7 +105,6 @@ def _sitemap_urls(sess, base):
 
 
 def _follow_interstitial(sess, s, page_url, depth=2):
-    """Follow up to 2 'Download' hops until host links appear."""
     if depth <= 0:
         return []
     strong, weak = [], []
@@ -123,7 +118,8 @@ def _follow_interstitial(sess, s, page_url, depth=2):
         if "-download" in href or "/download/" in href or "/download-" in href:
             strong.append(nxt)
         elif any(k in label for k in
-                 ("download", "go to download", "get download", "mirror", "free download")):
+                 ("download", "go to download", "get download",
+                  "mirror", "free download")):
             strong.append(nxt)
         elif "download" in cls or "/go/" in href or "/link/" in href:
             weak.append(nxt)
@@ -144,22 +140,27 @@ def _follow_interstitial(sess, s, page_url, depth=2):
 
 def _extract(sess, url):
     s = parse.soup(sess.get(url))
+
+    title = parse.title_of(s, url=url)
+    cover = parse.cover_of(s)
+    screenshots = parse.screenshots_of(s, url)
+    if not cover and screenshots:
+        cover = screenshots[0]
+    description = parse.description_of(s)
+    sizes = parse.sizes_of(s)
+
     dl = parse.download_links(s, url)
     if not dl:
         dl = _follow_interstitial(sess, s, url)
-    sizes = parse.sizes_of(s)
-    title = parse.title_of(s)
-    if not title:
-        # derive from slug
-        part = [x for x in urlparse(url).path.split("/") if x][-1]
-        title = part.replace("-", " ").title()
+
     return {
         "title": title,
         "url": url,
-        "cover": parse.cover_of(s),
+        "cover": cover,
+        "screenshots": screenshots,
+        "description": description,
         "size": sizes[0] if sizes else None,
         "sizes": sizes,
-        "description": parse.description_of(s),
         "downloads": dl,
     }
 
