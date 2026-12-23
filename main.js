@@ -56,7 +56,11 @@ ipcMain.handle('catalog:load', () => {
       }
     }
   }
-  return { path: null, data: { games: [], count: 0 }, note: 'no catalog.json found' };
+  return {
+    path: null,
+    data: { games: [], count: 0 },
+    note: 'no catalog.json found',
+  };
 });
 
 ipcMain.handle('shell:openExternal', (_, url) => shell.openExternal(url));
