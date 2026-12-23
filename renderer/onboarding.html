@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Welcome to PlainOS</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { padding: 40px; background: var(--bg-base); display: flex; flex-direction: column; }
+    .onboarding-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+    .onboarding-header h1 { color: var(--accent); font-size: 24px; }
+    .onboarding-steps { flex: 1; display: flex; flex-direction: column; gap: 20px; }
+    .onboarding-step { display: none; }
+    .onboarding-step.active { display: block; }
+    .onboarding-step h2 { margin-bottom: 12px; }
+    .onboarding-step p { color: var(--text-secondary); margin-bottom: 20px; line-height: 1.6; }
+    .onboarding-controls { display: flex; justify-content: space-between; margin-top: auto; padding-top: 20px; }
+   
