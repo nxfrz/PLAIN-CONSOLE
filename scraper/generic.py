@@ -85,8 +85,7 @@ def _sitemap_urls(sess, base):
             root = etree.fromstring(xml.encode("utf-8"))
         except Exception:
             continue
-        locs = [el.text for el in root.iter()
-                if el.tag.endswith("loc") and el.text]
+        locs = [el.text for el in root.iter() if el.tag.endswith("loc") and el.text]
         children = [u for u in locs if u.endswith(".xml")]
         posts = [u for u in locs if not u.endswith(".xml")]
         for child in children[:20]:
@@ -117,9 +116,8 @@ def _follow_interstitial(sess, s, page_url, depth=2):
             continue
         if "-download" in href or "/download/" in href or "/download-" in href:
             strong.append(nxt)
-        elif any(k in label for k in
-                 ("download", "go to download", "get download",
-                  "mirror", "free download")):
+        elif any(k in label for k in ("download", "go to download",
+                                       "get download", "mirror", "free download")):
             strong.append(nxt)
         elif "download" in cls or "/go/" in href or "/link/" in href:
             weak.append(nxt)
@@ -142,23 +140,31 @@ def _extract(sess, url):
     s = parse.soup(sess.get(url))
 
     title = parse.title_of(s, url=url)
+    slug = parse.slug_of(url)
     cover = parse.cover_of(s)
-    screenshots = parse.screenshots_of(s, url)
+    screenshots = parse.screenshots_of(s, url, cover=cover)
     if not cover and screenshots:
         cover = screenshots[0]
+    trailer = parse.trailer_of(s)
+    details = parse.details_of(s)
+    requirements = parse.requirements_of(s)
     description = parse.description_of(s)
-    sizes = parse.sizes_of(s)
-
+    sizes = parse.sizes_of(s, details=details)
     dl = parse.download_links(s, url)
     if not dl:
         dl = _follow_interstitial(sess, s, url)
 
     return {
         "title": title,
+        "slug": slug,
         "url": url,
+        "source": None,          # set by caller
         "cover": cover,
         "screenshots": screenshots,
+        "trailer": trailer,
         "description": description,
+        "details": details,
+        "requirements": requirements,
         "size": sizes[0] if sizes else None,
         "sizes": sizes,
         "downloads": dl,
