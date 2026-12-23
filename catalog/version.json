@@ -1,6 +1,5 @@
 {
-  "version": "0.1.2",
-  "notes": "L’application s’ouvre directement dans l’onglet Catalogue, sans écran de démarrage. Le chargement des informations et de la bibliothèque ne bloque pas l’interface.",
-  "url": null,
-  "sha256": null
+  "version": "1.1.6",
+  "url": "https://github.com/plainos/plainos/releases/latest/download/PlainOS-1.1.6-portable.exe",
+  "notes": "Rebranding plain os — mêmes fonctions que NinoGames."
 }
